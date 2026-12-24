@@ -1,3 +1,4 @@
+import { saveBranches, loadBranches } from '../storage/persistence';
 import type { Game, Tab } from './game';
 import { GOVS, govsForEra } from '../sim/governments';
 import { nationEra, policyText, ERA_NAMES, ERA_NUMERAL, regionPersons } from '../sim/eras';
@@ -19,7 +20,7 @@ const sgn = (v: number, d = 1) => `${v >= 0 ? '▲ +' : '▼ −'}${Math.abs(v).
 
 interface Saved { id: number; label: string; day: number; seed: number; json: string }
 
-export function mountDrawer(g: Game) {
+export function mountDrawer(g: Game, sessionId: () => string = () => 'default') {
   const root = $('#drawer');
   root.innerHTML = `<div class="tabs" role="tablist" aria-label="Console sections">${TABS.map((t) => `<button role="tab" data-tab="${t.id}" aria-selected="false">${t.label}</button>`).join('')}</div>
     <div class="body" id="drawer-body" role="tabpanel" tabindex="-1"></div><div class="foot" id="drawer-foot" hidden></div>`;
@@ -30,8 +31,14 @@ export function mountDrawer(g: Game) {
   let saved: Saved[] = [];
   let storageError = '';
   let whatIf: { result?: WhatIfResult; running?: boolean; gov: GovType; years: number; from?: number } = { gov: 'communism', years: 3 };
-  try { saved = JSON.parse(localStorage.getItem('ws.snapshots') || '[]'); } catch { saved = []; }
-  const persist = () => { try { localStorage.setItem('ws.snapshots', JSON.stringify(saved)); storageError = ''; } catch { storageError = 'Could not store the snapshot in this browser (storage is full or blocked). It is kept for this session only.'; } };
+  /** What-if snapshots live in IndexedDB, one list per session. Legacy localStorage entries migrate once. */
+  const persist = () => { saveBranches(sessionId(), saved).then(() => { storageError = ''; }, () => { storageError = 'Could not store the snapshot in this browser (storage is full or blocked). It is kept for this session only.'; render(); }); };
+  void loadBranches(sessionId()).then((list) => {
+    let legacy: Saved[] = []; try { legacy = JSON.parse(localStorage.getItem('ws.snapshots') || '[]'); localStorage.removeItem('ws.snapshots'); } catch { /* none */ }
+    const known = new Set(list.map((x) => x.id)); saved = [...saved, ...list, ...legacy.filter((x) => !known.has(x.id))].filter((x, i, a) => a.findIndex((y) => y.id === x.id) === i).slice(0, 5);
+    if (legacy.length) persist();
+    render();
+  });
 
   root.querySelector('.tabs')!.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button[data-tab]') as HTMLElement | null; if (b) { g.openTab(b.dataset.tab as Tab); } });
 

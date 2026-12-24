@@ -44,7 +44,7 @@ function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
   gfx.skipRender = new URLSearchParams(location.search).has('norender');
   const game = new Game(sim, gfx);
   gfx.setSelectedNation(sim.s.player);
-  mountHud(game); mountDrawer(game); mountTicker(game); mountAdvisor(game);
+  mountHud(game); mountDrawer(game, () => saver.id); mountTicker(game); mountAdvisor(game);
   const inspect = mountInspect(game);
   mountMenu(game, saver, {
     load: async (id) => { await saver.now(); savePrefs({ activeSessionId: id }); location.reload(); },

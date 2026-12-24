@@ -43,4 +43,19 @@ describe('persistence', () => {
     expect(back).toEqual(orig);
     expect(r.errors).toEqual([]);
   });
+
+  it('what-if snapshots are stored per session in IndexedDB and survive a reload', async () => {
+    const r = await open(env); const p = r.page; await startGame(r); await p.keyboard.press(' ');
+    await p.click('#drawer .tabs button[data-tab=branches]');
+    await p.click('button[data-act=save]');
+    expect(await p.locator('#drawer-body [data-load]').count()).toBe(1);
+    await p.waitForTimeout(300);
+    expect(await p.evaluate(() => localStorage.getItem('ws.snapshots'))).toBeNull();
+    await p.evaluate(() => (window as any).__saver.now());
+    await p.reload(); await p.waitForFunction(() => !!(window as any).__game, null, { timeout: 30000 }); await p.waitForTimeout(400);
+    await p.click('#drawer .tabs button[data-tab=branches]');
+    await p.waitForSelector('#drawer-body [data-load]', { timeout: 5000 });
+    expect(await p.locator('#drawer-body [data-load]').count()).toBe(1);
+    expect(r.errors).toEqual([]);
+  });
 });
