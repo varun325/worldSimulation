@@ -1,0 +1,131 @@
+// Pure data types for the simulation. No DOM / three.js imports allowed in src/sim.
+
+export type GovType = 'capitalism' | 'communism' | 'dictatorship' | 'socialDemocracy';
+export type PolicyKey =
+  | 'corpTax' | 'incomeTax' | 'subsidies' | 'tariffs'
+  | 'envLaw' | 'censorship' | 'welfare' | 'military';
+export type Policies = Record<PolicyKey, number>; // every lever is 0..100
+export type Triple = [number, number, number]; // Working, Middle, Elite
+export const CLASS_NAMES = ['Working', 'Middle', 'Elite'] as const;
+
+export type Biome = 'coast' | 'plains' | 'mountain' | 'desert' | 'forest' | 'highland';
+
+export interface Modifier {
+  label: string;
+  days: number;
+  outputMult?: number;
+  approval?: number;       // flat shift to all class approvals (target)
+  pollutionMult?: number;
+  unrest?: number;         // flat shift to unrest target
+  treasuryPerDay?: number; // fraction of GDP/yr applied daily
+  tradeMult?: number;
+  popGrowth?: number;      // annual rate delta
+}
+
+export interface Region {
+  id: number;
+  gx: number; gy: number;       // coarse position (for naming)
+  nation: number;
+  name: string;
+  biome: Biome;
+  fertility: number; minerals: number;
+  coast: boolean; port: boolean;
+  seismic: number; weather: number;
+  cx: number; cz: number;       // city centre (world units, centred on origin)
+  px: number; pz: number;       // port position
+  pop: Triple;                  // millions
+  industry: number;             // 0..12 factory units
+  build: number;                // 0..10 city development
+  pollution: number;            // 0..1
+  unrest: number;               // 0..1
+  output: number;               // annualised $B
+  unemployment: number;
+  strike: number;               // days left
+  quake: number;                // days of disaster aftermath
+}
+
+export interface Nation {
+  id: number; name: string; color: string;
+  gov: GovType; isPlayer: boolean;
+  policies: Policies;
+  treasury: number; gdp: number; pop: number;
+  approval: Triple; approvalTotal: number;
+  stability: number; militaryLoyalty: number;
+  inflation: number; unemployment: number;
+  pollution: number; unrest: number;
+  baseWage: number; wageIndex: number;
+  food: number; tradeBoost: number;
+  income: number; spending: number;  // annualised $B
+  techs: string[]; research: { id: string; left: number; total: number } | null;
+  mods: Modifier[];
+  capital: number;
+  hist: { gdp: number[]; pop: number[]; stab: number[]; treasury: number[]; approval: number[] };
+  lowStabDays: number; lowLoyaltyDays: number;
+  lastElection: number; lastGovChange: number;
+  scramble: number;       // days firms are scrambling for suppliers
+  relocCount: Record<number, number>;
+  lastNews: Record<string, number>;
+}
+
+export interface NewsItem {
+  id: number; day: number; text: string;
+  kind: 'info' | 'good' | 'bad' | 'crisis';
+  region?: number; nation?: number;
+}
+
+export interface Fx {
+  treasuryPct?: number; popPct?: number; approval?: number; unrest?: number;
+  industryDelta?: number; buildDelta?: number; mineralsBoost?: number; relation?: number;
+  mods?: Modifier[];
+}
+export interface DilemmaOption { label: string; desc: string; fx: Fx }
+export interface Dilemma {
+  id: number; kind: 'pandemic' | 'recession' | 'resource' | 'disaster';
+  title: string; text: string; nation: number; region?: number;
+  options: DilemmaOption[];
+}
+
+export interface SimState {
+  seed: number; rng: number;
+  day: number;
+  regions: Region[];
+  adj: number[][];           // region adjacency graph (shared borders)
+  nations: Nation[];
+  relations: number[][];     // -100..100
+  sanctions: number[][];     // sanctions[a][b]: level a imposes on b (0..1)
+  tradePacts: boolean[][];
+  defensePacts: boolean[][];
+  tradeFlow: number[][];     // smoothed $B/yr
+  player: number;
+  news: NewsItem[]; newsId: number;
+  pendingDilemma: Dilemma | null; dilemmaId: number;
+  nextCrisis: number;
+  speedLock?: boolean;
+}
+
+export type Command =
+  | { type: 'setPolicies'; nation: number; policies: Partial<Policies> }
+  | { type: 'switchGov'; nation: number; gov: GovType }
+  | { type: 'sanction'; from: number; to: number; level: number }
+  | { type: 'treaty'; a: number; b: number; kind: 'trade' | 'defense' | 'cancelTrade' | 'cancelDefense' }
+  | { type: 'research'; nation: number; tech: string }
+  | { type: 'resolveDilemma'; option: number };
+
+export type SimEvent =
+  | { type: 'news'; item: NewsItem }
+  | { type: 'disaster'; region: number; kind: string }
+  | { type: 'dilemma'; dilemma: Dilemma }
+  | { type: 'regime'; nation: number; gov: GovType };
+
+export const DAYS_PER_YEAR = 360;
+export const START_YEAR = 2025;
+export function dateOf(day: number) {
+  const year = START_YEAR + Math.floor(day / DAYS_PER_YEAR);
+  const doy = day % DAYS_PER_YEAR;
+  return { year, month: Math.floor(doy / 30), dom: (doy % 30) + 1 };
+}
+export const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+export function dateString(day: number) {
+  const d = dateOf(day);
+  return `${d.dom} ${MONTHS[d.month]} ${d.year}`;
+}

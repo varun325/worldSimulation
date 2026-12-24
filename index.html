@@ -1,0 +1,22 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>World Simulation — Command</title>
+</head>
+<body>
+  <canvas id="gl" aria-label="3D world map"></canvas>
+  <div id="labels" aria-hidden="true"></div>
+  <header id="topbar" role="banner"></header>
+  <nav id="lensbar" aria-label="Map lenses"></nav>
+  <aside id="legend" aria-label="Lens legend"></aside>
+  <div id="advisor" aria-live="polite" aria-label="Advisor alerts"></div>
+  <aside id="drawer" aria-label="Command console"></aside>
+  <footer id="ticker" aria-label="News" aria-live="polite"></footer>
+  <div id="inspect" role="dialog" aria-label="Inspection card" hidden></div>
+  <div id="modal" hidden></div>
+  <div id="start"></div>
+  <script type="module" src="/src/main.ts"></script>
+</body>
+</html>
