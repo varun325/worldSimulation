@@ -17,6 +17,13 @@ export type PickResult =
 
 const DAY_FOG = new THREE.Color('#b4c6d6'), NIGHT_FOG = new THREE.Color('#04060a');
 
+export type Quality = 'low' | 'medium' | 'high' | 'ultra';
+export const QUALITY_ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'];
+const QUALITY: Record<Quality, { pr: number; shadow: number; ao: boolean }> = {
+  low: { pr: 1, shadow: 1024, ao: false }, medium: { pr: 1, shadow: 2048, ao: false },
+  high: { pr: 1.5, shadow: 2048, ao: true }, ultra: { pr: 2, shadow: 4096, ao: true },
+};
+
 export class GameRenderer {
   renderer: THREE.WebGLRenderer;
   scene = new THREE.Scene();
@@ -34,6 +41,11 @@ export class GameRenderer {
   post: PostFX | null = null;
   /** Post-processing (ambient occlusion, bloom) on/off; shadows follow `shadows`. */
   postEnabled = true;
+  quality: Quality = 'ultra';
+  /** Called when the FPS safety valve (or the menu) changes the quality, so it can be persisted. */
+  onQuality: ((q: Quality) => void) | null = null;
+  autoQuality = !navigator.webdriver;
+  private slowFor = 0; private lastT = 0;
   private sunAzim = 35; private sunElev = 42; private lastEnv = 0;
   private raycaster = new THREE.Raycaster();
   private nationColors: THREE.Color[];
@@ -95,12 +107,29 @@ export class GameRenderer {
     this.sync();
   }
 
+  setQuality(q: Quality, notify = false) {
+    const c = QUALITY[q]; this.quality = q;
+    this.renderer.setPixelRatio(Math.min(c.pr, window.devicePixelRatio));
+    if (this.sun.shadow.mapSize.x !== c.shadow) { this.sun.shadow.mapSize.set(c.shadow, c.shadow); this.sun.shadow.map?.dispose(); this.sun.shadow.map = null; }
+    if (this.post) this.post.ao.enabled = c.ao;
+    this.slowFor = 0; this.resize();
+    if (notify) this.onQuality?.(q);
+  }
+
   resize() {
     const w = this.canvas.clientWidth || window.innerWidth, h = this.canvas.clientHeight || window.innerHeight;
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.smog.setScale(h);
     this.post?.setSize(w, h);
+  }
+
+  /** Step quality down one notch when the frame rate stays under 24 FPS for three seconds. */
+  private watchFps() {
+    const now = performance.now(), d = this.lastT ? (now - this.lastT) / 1000 : 0; this.lastT = now;
+    if (!this.autoQuality || this.skipRender || document.hidden || d > 0.5) { this.slowFor = 0; return; }
+    this.slowFor = d > 1 / 24 ? this.slowFor + d : Math.max(0, this.slowFor - d * 2);
+    if (this.slowFor > 3) { const i = QUALITY_ORDER.indexOf(this.quality); if (i > 0) this.setQuality(QUALITY_ORDER[i - 1], true); this.slowFor = 0; }
   }
 
   setLens(l: Lens) { this.terrain.lens = l; this.dirtyColors = true; }
@@ -219,7 +248,8 @@ export class GameRenderer {
       el.classList.toggle('player', n.isPlayer);
     });
     if (this.skipRender) { this.camera.updateMatrixWorld(); this.terrain.mesh.updateMatrixWorld(); return; }
-    if (this.postEnabled && !this.post) this.post = new PostFX(this.renderer, this.scene, this.camera, this.canvas.clientWidth || window.innerWidth, this.canvas.clientHeight || window.innerHeight);
+    this.watchFps();
+    if (this.postEnabled && !this.post) { this.post = new PostFX(this.renderer, this.scene, this.camera, this.canvas.clientWidth || window.innerWidth, this.canvas.clientHeight || window.innerHeight); this.post.ao.enabled = QUALITY[this.quality].ao; }
     if (this.post && this.postEnabled) this.post.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

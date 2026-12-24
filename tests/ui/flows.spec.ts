@@ -194,7 +194,7 @@ describe('panels', () => {
     const r = await open(env); const p = r.page; await startGame(r); await p.keyboard.press(' ');
     // grow the capital for 250 years so it has buildings to click
     await game(p, `(() => { for (let d = 0; d < 250 * 360; d++) { g.s.nextCrisis = 1e12; g.sim.step(); } g.gfx.sync(); g.changed(); })()`);
-    await game(p, 'g.gfx.focusRegion(g.s.nations[g.s.player].capital); null'); await p.waitForTimeout(900);
+    await game(p, 'g.gfx.focusRegion(g.s.nations[g.s.player].capital); null'); await p.waitForFunction(() => !(window as any).__game.gfx.tween, null, { timeout: 15000 }).catch(() => {}); await p.waitForTimeout(600);
     const pt = await game<{ x: number; y: number }>(p, `(() => { const cap = g.s.nations[g.s.player].capital; const lot = g.gfx.settlements.buildings.layouts[cap].lots.find((l) => ['cottage','tenement','midrise','shop','stall'].includes(l.arch)); const pr = g.gfx.project(lot.x, lot.y + 0.6, lot.z); return { x: pr.x, y: pr.y }; })()`);
     await p.mouse.click(pt.x, pt.y);
     await p.waitForSelector('#inspect:not([hidden])', { timeout: 5000 });

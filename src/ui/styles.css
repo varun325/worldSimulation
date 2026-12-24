@@ -230,6 +230,11 @@ body.cinema #cine-exit:hover, body.cinema #cine-exit:focus-visible { opacity: 1;
 #menu header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line2); }
 #menu h1 { font: 700 24px/32px var(--sans); letter-spacing: 0.02em; }
 #menu header .primary { min-width: 176px; min-height: 52px; font-size: 14px; }
+#menu .gfx-row { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; margin: 16px 0; }
+#menu .gfx-row .hd { margin: 0; }
+#menu .seg4 { display: inline-grid; grid-template-columns: repeat(4, 1fr); }
+#menu .seg4 button { border-right-width: 0; text-transform: capitalize; min-width: 84px; }
+#menu .seg4 button:last-child { border-right-width: 1px; }
 #menu .menu-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 #menu .notice { border: 1px solid var(--brass); color: var(--ink); padding: 8px 12px; }
 #menu table.sess { width: 100%; border-collapse: collapse; margin-top: 8px; }

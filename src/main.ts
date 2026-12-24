@@ -42,6 +42,8 @@ function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
   const canvas = document.getElementById('gl') as HTMLCanvasElement;
   const gfx = new GameRenderer(canvas, sim, document.getElementById('labels')!);
   gfx.skipRender = new URLSearchParams(location.search).has('norender');
+  const savedQ = loadPrefs().quality; if (savedQ && ['low', 'medium', 'high', 'ultra'].includes(savedQ)) gfx.setQuality(savedQ as any);
+  gfx.onQuality = (q) => { savePrefs({ quality: q }); toast(`Graphics lowered to ${q} to keep the frame rate up`); };
   const game = new Game(sim, gfx);
   gfx.setSelectedNation(sim.s.player);
   mountHud(game); mountDrawer(game, () => saver.id); mountTicker(game); mountAdvisor(game);

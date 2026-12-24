@@ -1,6 +1,6 @@
 import type { Game } from './game';
 import type { Autosaver } from '../storage/autosave';
-import { listSessions, duplicateSession, deleteSession, StorageError, type SessionSummary } from '../storage/persistence';
+import { loadPrefs, savePrefs, listSessions, duplicateSession, deleteSession, StorageError, type SessionSummary } from '../storage/persistence';
 import { $, esc, fmtMoney, fmtPop } from './util';
 
 export interface MenuHooks {
@@ -42,6 +42,9 @@ export function mountMenu(g: Game, saver: Autosaver, hooks: MenuHooks) {
         <button class="primary" data-act="resume">Resume</button></header>
       <div class="menu-actions"><button data-act="new">New world / change setup</button>
         <span class="copy">Your current session is saved first and stays in the list below.</span></div>
+      <section aria-label="Graphics" class="gfx-row"><h2 class="hd">Graphics</h2>
+        <div class="seg4" role="group" aria-label="Graphics quality">${(['low', 'medium', 'high', 'ultra'] as const).map((q) => `<button data-q="${q}" aria-pressed="${g.gfx.quality === q}">${q}</button>`).join('')}</div>
+        <span class="copy">Ultra renders shadows, ambient occlusion and bloom at full resolution. It steps down by itself if the frame rate drops.</span></section>
       ${message ? `<div class="notice" role="status">${esc(message)}</div>` : ''}
       ${loadError ? `<div class="error" role="alert">${esc(loadError)}</div>` : ''}
       <section aria-label="Saved sessions"><h2 class="hd">Saved sessions <span class="num">${sessions.length}</span></h2>
@@ -78,6 +81,7 @@ export function mountMenu(g: Game, saver: Autosaver, hooks: MenuHooks) {
     const t = e.target as HTMLElement, b = t.closest('button') as HTMLElement | null;
     if (!b || b.hasAttribute('disabled')) return;
     message = '';
+    if (b.dataset.q) { g.gfx.setQuality(b.dataset.q as any); savePrefs({ quality: b.dataset.q }); return render(); }
     if (b.dataset.act === 'resume') return close();
     if (b.dataset.act === 'new') { close(false); return hooks.newWorld(); }
     if (b.dataset.load) return hooks.load(b.dataset.load);

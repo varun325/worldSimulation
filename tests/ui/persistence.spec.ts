@@ -58,4 +58,14 @@ describe('persistence', () => {
     expect(await p.locator('#drawer-body [data-load]').count()).toBe(1);
     expect(r.errors).toEqual([]);
   });
+  it('graphics quality is chosen in the menu and survives a reload', async () => {
+    const r = await open(env); const p = r.page; await startGame(r);
+    await p.click('#btn-menu'); await p.waitForSelector('#menu:not([hidden]) [data-q]');
+    expect(await p.getAttribute('#menu [data-q=ultra]', 'aria-pressed')).toBe('true');
+    await p.click('#menu [data-q=medium]');
+    expect(await p.getAttribute('#menu [data-q=medium]', 'aria-pressed')).toBe('true');
+    expect(await game<string>(p, 'g.gfx.quality')).toBe('medium');
+    await save(p); await p.reload(); await p.waitForFunction(() => !!(window as any).__game, null, { timeout: 30000 }); await p.waitForTimeout(500);
+    expect(await game<string>(p, 'g.gfx.quality')).toBe('medium');
+  });
 });

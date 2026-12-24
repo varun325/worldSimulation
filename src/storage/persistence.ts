@@ -129,7 +129,7 @@ export async function loadBranches(sessionId: string): Promise<BranchRecord[]> {
 }
 
 /* ---------------------------------------------------------------- preferences (localStorage) */
-export interface Prefs { activeSessionId?: string; speed?: number; lens?: string; cinema?: boolean; night?: boolean }
+export interface Prefs { activeSessionId?: string; speed?: number; lens?: string; cinema?: boolean; night?: boolean; quality?: string }
 export function loadPrefs(): Prefs {
   try { const v = JSON.parse(localStorage.getItem(PREFS_KEY) || '{}'); return v && typeof v === 'object' ? v : {}; } catch { return {}; }
 }
