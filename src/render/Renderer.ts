@@ -29,6 +29,7 @@ export class GameRenderer {
   trade: TradeLayer;
   private hemi = new THREE.HemisphereLight('#9db6d0', '#3b3a2c', 0.18);
   private sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+  private moon = new THREE.DirectionalLight('#8fa8dc', 0);
   skyRig: SkyRig;
   post: PostFX | null = null;
   /** Post-processing (ambient occlusion, bloom) on/off; shadows follow `shadows`. */
@@ -75,7 +76,7 @@ export class GameRenderer {
     this.sun.shadow.mapSize.set(4096, 4096);
     this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.12;
     this.sun.shadow.camera.near = 1; this.sun.shadow.camera.far = 600;
-    this.scene.add(this.hemi, this.sun, this.sun.target);
+    this.moon.position.set(-80, 120, -60); this.scene.add(this.hemi, this.sun, this.sun.target, this.moon);
     this.terrain = new Terrain(sim.world, s.nations.map((n) => n.color));
     this.terrain.initBorders(s);
     this.settlements = new Settlements(sim.world, s);
@@ -159,6 +160,9 @@ export class GameRenderer {
     this.hemi.intensity = 0.18 - 0.1 * n;
     this.scene.environmentIntensity = 0.28 * (1 - n * 0.9);
     this.renderer.toneMappingExposure = 1.0 + 0.25 * n;
+    this.moon.intensity = 0.14 * n;
+    for (const s of [this.skyRig.sky, this.skyRig.envSky]) { const u = s.material.uniforms; u.rayleigh.value = 1.6 * (1 - 0.92 * n) + 0.04; u.mieCoefficient.value = 0.004 * (1 - 0.9 * n); u.cloudDensity.value = 0.38 * (1 - 0.8 * n); }
+    if (this.post) { this.post.bloom.threshold = 6 - 2.7 * n; this.post.bloom.strength = 0.3 + 0.1 * n; }
     this.settlements.setNight(n);
   }
 

@@ -7,7 +7,7 @@ import { BuildingLayer, type Pickable, type EntityKind } from './buildings';
 import { RoadLayer } from './roads';
 import { conifer, broadleaf, treeMaterial } from './vegetation';
 
-export const MAXT = 110;
+export const MAXT = 80;
 export const MAXM = 8;
 const dummy = new THREE.Object3D();
 const hide = (m: THREE.InstancedMesh, i: number) => { dummy.position.set(0, -200, 0); dummy.scale.setScalar(0.0001); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
@@ -76,7 +76,7 @@ export class Settlements {
           ok = y > 0.6 && y < 7 && d > 5.5;
         }
         arr.push({ x, z, y: ok ? y : -50, rnd: rnd(), thr: rnd(), d: Math.hypot(x - r.cx, z - r.cz), sp: rnd() });
-        col.setHSL(0.27 + rnd() * 0.06, 0.12 + rnd() * 0.1, 0.9 + rnd() * 0.22); this.trees.setColorAt(r.id * MAXT + t, col); this.treesB.setColorAt(r.id * MAXT + t, col);
+        col.setHSL(0.27 + rnd() * 0.06, 0.05 + rnd() * 0.08, 0.86 + rnd() * 0.2); this.trees.setColorAt(r.id * MAXT + t, col); this.treesB.setColorAt(r.id * MAXT + t, col);
       }
       this.tpos.push(arr);
     }
@@ -116,7 +116,7 @@ export class Settlements {
       for (let t = 0; t < MAXT; t++) {
         const idx = r.id * MAXT + t, p = this.tpos[r.id][t];
         if (p.y < -10 || p.thr > green || (r.settled && p.d < this.buildings.radiusOf(r) + 0.8)) { hide(this.trees, idx); hide(this.treesB, idx); continue; }
-        const sc = 0.8 + p.rnd * 0.75;
+        const sc = 0.42 + p.rnd * 0.4;
         dummy.position.set(p.x, p.y - 0.03, p.z); dummy.rotation.set(0, p.rnd * 6.28, 0); dummy.scale.set(sc, sc * (0.9 + p.rnd * 0.45), sc); dummy.updateMatrix();
         const con = p.sp < conPref;
         (con ? this.trees : this.treesB).setMatrixAt(idx, dummy.matrix); hide(con ? this.treesB : this.trees, idx);

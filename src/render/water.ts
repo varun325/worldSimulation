@@ -1,12 +1,6 @@
 import * as THREE from 'three';
-import { N, WS, type World } from '../sim/world/worldgen';
+import { N, WS, edgeDrop, type World } from '../sim/world/worldgen';
 import { makeWaterNormals } from './textures';
-
-/** Extra depth applied near the map border so land sinks into open ocean instead of ending in a slab edge. */
-export function edgeDrop(x: number, z: number) {
-  const d = Math.min(WS / 2 - Math.abs(x), WS / 2 - Math.abs(z)), t = Math.min(1, Math.max(0, 1 - d / 16));
-  return -11 * t * t * (3 - 2 * t);
-}
 
 /** Physically lit water: env-map reflections, animated ripple normals, depth-based colour and shoreline foam from a heightmap texture. */
 export class Water {

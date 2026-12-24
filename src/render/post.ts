@@ -4,6 +4,7 @@ import { RenderPass } from 'three/addons/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/addons/postprocessing/UnrealBloomPass.js';
 import { OutputPass } from 'three/addons/postprocessing/OutputPass.js';
 import { Pass, FullScreenQuad } from 'three/addons/postprocessing/Pass.js';
+import { ShaderPass } from 'three/addons/postprocessing/ShaderPass.js';
 
 const AO_VERT = /* glsl */`varying vec2 vUv; void main(){ vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }`;
 
@@ -17,6 +18,7 @@ export class AOPass extends Pass {
   constructor(private camera: THREE.PerspectiveCamera, w: number, h: number) {
     super();
     const opts = { type: THREE.HalfFloatType, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, depthBuffer: false } as const;
+    w = Math.max(1, Math.round(w / 2)); h = Math.max(1, Math.round(h / 2));   // AO works at half resolution
     this.aoRT = new THREE.WebGLRenderTarget(w, h, opts); this.blurRT = new THREE.WebGLRenderTarget(w, h, opts);
     this.aoMat = new THREE.ShaderMaterial({
       vertexShader: AO_VERT, depthTest: false, depthWrite: false,
@@ -76,6 +78,7 @@ export class AOPass extends Pass {
   }
 
   setSize(w: number, h: number) {
+    w = Math.max(1, Math.round(w / 2)); h = Math.max(1, Math.round(h / 2));
     this.aoRT.setSize(w, h); this.blurRT.setSize(w, h);
     this.aoMat.uniforms.uRes.value.set(w, h); this.blurMat.uniforms.uRes.value.set(w, h);
   }
@@ -111,6 +114,9 @@ export class PostFX {
     this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new AOPass(camera, w * pr, h * pr); this.composer.addPass(this.ao);
+    // NaN/Inf from any shader would be smeared across the frame by the bloom blur; flush them and cap runaway HDR values
+    this.composer.addPass(new ShaderPass({ uniforms: { tDiffuse: { value: null } }, vertexShader: AO_VERT, fragmentShader: `precision highp float; varying vec2 vUv; uniform sampler2D tDiffuse;
+      void main(){ vec4 c = texture2D(tDiffuse, vUv); if (any(isnan(c.rgb)) || any(isinf(c.rgb))) c = vec4(0.0, 0.0, 0.0, 1.0); c.rgb = clamp(c.rgb, 0.0, 24.0); gl_FragColor = c; }` }));
     this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.55, 6.0); this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }

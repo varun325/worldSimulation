@@ -6,7 +6,7 @@ export class SkyRig {
   sky = new Sky();
   sunDir = new THREE.Vector3(0.5, 0.7, 0.4).normalize();
   elevation = 42;
-  private envSky = new Sky();
+  envSky = new Sky();
   private envScene = new THREE.Scene();
   private pmrem: THREE.PMREMGenerator;
   private envRT: THREE.WebGLRenderTarget | null = null;

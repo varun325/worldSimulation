@@ -29,13 +29,18 @@ export function worldToVertex(x: number, z: number) {
 }
 const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
   0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+/** Extra depth near the map border so land sinks into open ocean instead of ending in a slab edge (render-only consumers). */
+export function edgeDrop(x: number, z: number) {
+  const d = Math.min(WS / 2 - Math.abs(x), WS / 2 - Math.abs(z)), t = Math.min(1, Math.max(0, 1 - d / 8));
+  return -11 * t * t * (3 - 2 * t);
+}
 /** Smooth (Catmull-Rom bicubic) terrain height at a world position; renderer-only consumers rely on it matching the mesh. */
 export function heightAt(w: World, x: number, z: number) {
   const fx = clamp(x + WS / 2, 0, N - 1.001), fz = clamp(z + WS / 2, 0, N - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
   const h = w.heights, col = (v: number) => (v < 0 ? 0 : v > N - 1 ? N - 1 : v);
   const row = (jj: number) => { const o = col(jj) * N; return cr(h[o + col(i - 1)], h[o + i], h[o + col(i + 1)], h[o + col(i + 2)], tx); };
-  return cr(row(j - 1), row(j), row(j + 1), row(j + 2), tz);
+  return cr(row(j - 1), row(j), row(j + 1), row(j + 2), tz) + edgeDrop(x, z);
 }
 export function regionAtWorld(w: World, x: number, z: number): number {
   const { i, j } = worldToVertex(x, z);

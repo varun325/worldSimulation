@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { CB, MAX_H, N, WS, heightAt, type World } from '../sim/world/worldgen';
 import { makeTerrainTextures } from './textures';
-import { Water, edgeDrop } from './water';
+import { Water } from './water';
 import type { SimState } from '../sim/types';
 import { totalTrade } from '../sim/economy';
 
@@ -86,7 +86,7 @@ export class Terrain {
       const k = j * M + i, fx = i / SUB, fz = j / SUB, ci = Math.min(N - 2, Math.floor(fx)), cj = Math.min(N - 2, Math.floor(fz)), tx = fx - ci, tz = fz - cj;
       this.fI0[k * 2] = ci; this.fI0[k * 2 + 1] = cj; this.fT[k * 2] = tx; this.fT[k * 2 + 1] = tz;
       const x = -WS / 2 + (i / (M - 1)) * WS, z = -WS / 2 + (j / (M - 1)) * WS;
-      const h = heightAt(world, x, z) + edgeDrop(x, z); pos.setY(k, h);
+      const h = heightAt(world, x, z); pos.setY(k, h);
       for (let q = 0; q < 4; q++) {
         const a = cw[(cj * N + ci) * 4 + q], b = cw[(cj * N + ci + 1) * 4 + q], c = cw[((cj + 1) * N + ci) * 4 + q], d = cw[((cj + 1) * N + ci + 1) * 4 + q];
         splat[k * 4 + q] = lerp(lerp(a, b, tx), lerp(c, d, tx), tz);

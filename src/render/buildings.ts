@@ -4,7 +4,9 @@ import type { Region, SimState } from '../sim/types';
 import { ARCHETYPES, INSPECTABLE } from '../sim/urban';
 import { regionPersons } from '../sim/eras';
 import { mulberry32 } from '../sim/rng';
-import { BUILDERS, SHARED_MATERIAL, govTint } from './archetypes';
+import { govTint } from './archetypes';
+import { GENERATORS } from './archgen.buildings';
+import { buildingMaterial, NIGHT } from './materials';
 import { planRegion, cityRadius, type RegionLayout } from './layout';
 
 const dummy = new THREE.Object3D();
@@ -28,7 +30,8 @@ export class BuildingLayer {
   private lightPos: Float32Array; private lightCol: Float32Array;
   private cache: (Cached | null)[] = [];
   private geo = new Map<string, THREE.BufferGeometry>();
-  private mat: THREE.Material = SHARED_MATERIAL();
+  private mat: THREE.Material = buildingMaterial();
+  private inst = new Map<string, THREE.InstancedBufferAttribute>();
   private capacity = new Map<string, number>();
   pickables: Pickable[] = [];
   /** Counts of layout rebuilds, so tests can assert dirty-flag behaviour. */
@@ -43,7 +46,7 @@ export class BuildingLayer {
     lg.setAttribute('position', new THREE.BufferAttribute(this.lightPos, 3).setUsage(THREE.DynamicDrawUsage));
     lg.setAttribute('color', new THREE.BufferAttribute(this.lightCol, 3).setUsage(THREE.DynamicDrawUsage));
     lg.setDrawRange(0, 0);
-    this.lightMat = new THREE.PointsMaterial({ size: 2.2, map: glow, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
+    this.lightMat = new THREE.PointsMaterial({ size: 1.5, map: glow, vertexColors: true, transparent: true, opacity: 0, depthWrite: false, blending: THREE.AdditiveBlending, sizeAttenuation: true });
     this.lights = new THREE.Points(lg, this.lightMat);
     this.lights.frustumCulled = false;
     for (let i = 0; i < R; i++) { this.layouts.push(null); this.cache.push(null); this.chimneyTops.push([]); }
@@ -57,7 +60,8 @@ export class BuildingLayer {
     const next = Math.max(64, Math.ceil(need * 1.5));
     if (m) { this.group.remove(m); m.dispose(); }
     let g = this.geo.get(arch);
-    if (!g) { g = BUILDERS[arch](); this.geo.set(arch, g); }
+    if (!g) { g = GENERATORS[arch]().build(); this.geo.set(arch, g); }
+    const ia = new THREE.InstancedBufferAttribute(new Float32Array(next * 2), 2); ia.setUsage(THREE.DynamicDrawUsage); g.setAttribute('aInst', ia); this.inst.set(arch, ia);
     m = new THREE.InstancedMesh(g, this.mat, next);
     m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = true; m.receiveShadow = true;
     m.setColorAt(0, new THREE.Color(1, 1, 1));
@@ -98,17 +102,23 @@ export class BuildingLayer {
       const m = this.meshFor(def.id, list.length);
       const own = this.owner.get(def.id)!;
       let k = 0;
+      const ia = this.inst.get(def.id)!, floors = (m.geometry.userData.floors as number) || 0;
       for (const { r, i } of list) {
         const reg = s.regions[r], lot = this.layouts[r]!.lots[i], n = s.nations[reg.nation];
-        dummy.position.set(lot.x, lot.y, lot.z); dummy.rotation.set(0, lot.rot, 0);
         const sc = lot.scale * (def.group === 'R' || def.group === 'C' ? 0.78 : 0.9);
-        dummy.scale.set(sc, sc * lot.h, sc); dummy.updateMatrix();
+        // whole storeys only, so windows keep their size on taller or shorter lots
+        const hh = floors ? Math.max(1, Math.round(floors * lot.h)) / floors : 1;
+        dummy.position.set(lot.x, lot.y, lot.z); dummy.rotation.set(0, lot.rot, 0);
+        dummy.scale.set(sc, sc * hh, sc); dummy.updateMatrix();
         m.setMatrixAt(k, dummy.matrix);
         const rr = mulberry32((r * 977 + i * 131) >>> 0)();
-        base.copy(govTint(n.gov)).lerp(new THREE.Color(n.color), 0.1).multiplyScalar(0.96 + rr * 0.14 + reg.tier * 0.015);
+        base.copy(govTint(n.gov)).lerp(new THREE.Color(n.color), 0.04).multiplyScalar(0.94 + rr * 0.12);
         m.setColorAt(k, base);
+        const prosperity = Math.min(1, (reg.output / Math.max(0.0004, regionPersons(reg) / 25000)) / 22), power = Math.min(1, 0.15 + reg.services.power * 0.9);
+        ia.setXY(k, Math.min(0.95, (0.25 + prosperity * 0.6 + (n.capital === r ? 0.15 : 0)) * power * (reg.quake > 0 ? 0.5 : 1)), rr * 100);
         own[k] = r; k++;
       }
+      ia.needsUpdate = true;
       m.count = k; m.instanceMatrix.needsUpdate = true;
       if (m.instanceColor) m.instanceColor.needsUpdate = true;
     }
@@ -140,6 +150,6 @@ export class BuildingLayer {
 
   /** Built-up radius used by the tree layer to stay out of town. */
   radiusOf(r: Region) { return this.layouts[r.id]?.radius ?? cityRadius(regionPersons(r)); }
-  setNight(n: number) { this.lightMat.opacity = Math.min(1, n * 1.15); this.lights.visible = n > 0.03; }
+  setNight(n: number) { NIGHT.value = n; this.lightMat.opacity = Math.min(1, n * 0.55); this.lights.visible = n > 0.03; }
   get drawCalls() { let k = 0; this.meshes.forEach((m) => { if (m.count > 0) k++; }); return k; }
 }

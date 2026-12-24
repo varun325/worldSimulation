@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+import { mergeGeometries, mergeVertices } from 'three/addons/utils/BufferGeometryUtils.js';
 import { hash2 } from './textures';
 
 /** Shared wind uniform, advanced once per frame. */
@@ -33,10 +33,10 @@ const trunk = (h: number, r: number, bark: string) => {
 /** Fir-like tree: stacked tapering skirts of needles on a trunk. */
 export function conifer(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [trunk(0.4, 0.05, '#4a3524')];
-  const dark = new THREE.Color('#1f3d1f'), tip = new THREE.Color('#3f6a35');
+  const dark = new THREE.Color('#1d3620'), tip = new THREE.Color('#38603a');
   const tiers = [[0.46, 0.55, 0.28], [0.37, 0.52, 0.62], [0.28, 0.46, 0.92], [0.18, 0.4, 1.2]];
   tiers.forEach(([r, h, y], i) => {
-    const g = new THREE.ConeGeometry(r, h, 8, 2); g.rotateY(i * 0.7); g.translate(0, y + h / 2, 0);
+    const g = new THREE.ConeGeometry(r, h, 7, 1); g.rotateY(i * 0.7); g.translate(0, y + h / 2, 0);
     noisy(g, 0.22, 10 + i); parts.push(paintAO(g, tip, dark, y, y + h, 20 + i, 0.14));
   });
   return mergeGeometries(parts)!;
@@ -44,11 +44,11 @@ export function conifer(): THREE.BufferGeometry {
 /** Broadleaf tree: trunk with a crown of three lumpy foliage masses. */
 export function broadleaf(): THREE.BufferGeometry {
   const parts: THREE.BufferGeometry[] = [trunk(0.55, 0.06, '#5a4630')];
-  const dark = new THREE.Color('#2c4a1d'), tip = new THREE.Color('#6f9a3a');
+  const dark = new THREE.Color('#2a4220'), tip = new THREE.Color('#5f8639');
   const blobs = [[0, 0.95, 0, 0.5], [0.26, 0.78, 0.1, 0.34], [-0.22, 0.82, -0.14, 0.36]];
   blobs.forEach(([x, y, z, r], i) => {
-    const g = new THREE.IcosahedronGeometry(r, 1); g.scale(1, 0.82, 1); g.translate(x, y, z);
-    noisy(g, 0.36, 30 + i); parts.push(paintAO(g, tip, dark, y - r, y + r, 40 + i, 0.16));
+    let g: THREE.BufferGeometry = new THREE.IcosahedronGeometry(r, 1); g.deleteAttribute('normal'); g.deleteAttribute('uv'); g = mergeVertices(g, 1e-3); g.scale(1, 0.82, 1); g.translate(x, y, z);
+    noisy(g, 0.3, 30 + i); parts.push(paintAO(g, tip, dark, y - r, y + r, 40 + i, 0.16));
   });
   return mergeGeometries(parts)!;
 }
