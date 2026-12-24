@@ -90,7 +90,7 @@ export function planBuildings(r: Region, n: Nation, capital: boolean): Record<st
     ['tenement', (rt >= 2 ? (t >= 2 ? 1 : 0.25) : 0) * bias(g, 'tenement')],
     ['midrise', (rt >= 2 && era >= 2 && t >= 3 ? (rt >= 3 ? 1.1 : 0.4) : 0) * bias(g, 'midrise')],
     ['tower', (rt >= 3 && t >= 4 ? 1 : 0) * bias(g, 'tower')],
-    ['villa', (0.04 + eliteShare * 7 + (r.form === 'hillVillas' ? 0.5 : 0)) * bias(g, 'villa')],
+    ['villa', (0.02 + eliteShare * 2.2 + (r.form === 'hillVillas' ? 0.25 : 0)) * bias(g, 'villa')],
   ]);
   spread(slots[1], [
     ['stall', Math.max(0.1, 1.2 - 0.4 * t) * bias(g, 'stall')],

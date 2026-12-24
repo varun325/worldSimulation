@@ -8,7 +8,7 @@ import { Smog, Overlays } from './effects';
 import { TradeLayer } from './trade';
 
 export type PickResult =
-  | { type: 'entity'; kind: EntityKind; region: number; point: THREE.Vector3 }
+  | { type: 'entity'; kind: EntityKind; arch?: string; region: number; point: THREE.Vector3 }
   | { type: 'terrain'; region: number; point: THREE.Vector3 }
   | { type: 'none' };
 
@@ -119,7 +119,7 @@ export class GameRenderer {
       const hit = this.raycaster.intersectObject(p.mesh)[0];
       if (hit && hit.instanceId !== undefined && hit.distance < bestD + 3) {
         const region = p.region(hit.instanceId);
-        if (region >= 0) { best = { type: 'entity', kind: p.kind, region, point: hit.point }; bestD = hit.distance; }
+        if (region >= 0) { best = { type: 'entity', kind: p.kind, arch: p.arch, region, point: hit.point }; bestD = hit.distance; }
       }
     }
     return best;
@@ -171,6 +171,7 @@ export class GameRenderer {
       this.dirtyColors = false; this.lastColorUpdate = this.time;
     }
     const wdt = this.reduced ? 0 : dt;
+    this.settlements.frame(wdt);
     if (!this.reduced) this.smog.update(dt, s, this.settlements.chimneyTops, this.night);
     this.overlays.update(dt, this.reduced ? 0 : this.time, s);
     this.trade.update(wdt, this.reduced ? 0 : this.time, s);

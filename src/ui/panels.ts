@@ -5,6 +5,7 @@ import { GOVS } from '../sim/governments';
 import { dateOf, MONTHS, type Dilemma, type Fx, type NewsItem, type PolicyKey } from '../sim/types';
 import { $, esc, fmtMoney, fmtPop, setHTML } from './util';
 import { ERA_NAMES, ERA_NUMERAL, regionEra } from '../sim/eras';
+import { civicStatus } from '../sim/urban';
 import { icon } from './icons';
 import type { Tab } from './game';
 
@@ -70,7 +71,7 @@ export function mountAdvisor(g: Game) {
 /* ------------------------------------------------------------ inspect */
 export function mountInspect(g: Game) {
   const root = $('#inspect');
-  let cur: { kind: string; region: number; point: { x: number; y: number; z: number } } | null = null;
+  let cur: { kind: string; arch?: string; region: number; point: { x: number; y: number; z: number } } | null = null;
   const body = (): string => {
     if (!cur) return '';
     const s = g.s, r = s.regions[cur.region], n = s.nations[r.nation], pop = regionPop(r);
@@ -82,6 +83,8 @@ export function mountInspect(g: Game) {
       status = sanc ? 'Disrupted by sanctions' : load > 1 ? 'Congested' : load > 0.4 ? 'Busy' : 'Quiet';
       title = `Port of ${r.name}`;
       rows = [['Output', `${n.tradeBoost >= 0 ? '+' : ''}${(n.tradeBoost * 100 * (r.coast ? 1.6 : 0.6)).toFixed(0)}% trade`], ['Nation trade', `${fmtMoney(flow)}/yr`], ['Status', status]];
+    } else if (cur.kind === 'civic' && cur.arch) {
+      const info = civicStatus(s, r, cur.arch); title = info.title; status = info.status; rows = [...info.rows, ['Status', info.status]];
     } else if (cur.kind === 'factory') {
       title = `${r.name} industrial zone`;
       status = r.strike > 0 ? `Strike · ${r.strike} d` : r.pollution > 0.5 ? 'Smog critical' : 'Operating';
@@ -108,7 +111,7 @@ export function mountInspect(g: Game) {
   root.addEventListener('click', (e) => { if ((e.target as HTMLElement).closest('[data-close]')) { cur = null; draw(); } });
   g.onChange(draw);
   return {
-    show(hit: Extract<PickResult, { type: 'entity' }>) { cur = { kind: hit.kind, region: hit.region, point: hit.point }; root.hidden = false; draw(); (root as any)._h = null; draw(); },
+    show(hit: Extract<PickResult, { type: 'entity' }>) { cur = { kind: hit.kind, arch: hit.arch, region: hit.region, point: hit.point }; root.hidden = false; draw(); (root as any)._h = null; draw(); },
     hide() { cur = null; draw(); },
     get open() { return !!cur; },
     reposition: place,

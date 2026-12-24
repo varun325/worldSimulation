@@ -64,6 +64,7 @@ export class TradeLayer {
   ships: THREE.InstancedMesh;
   planes: THREE.InstancedMesh;
   private shipState: { route: number; t: number; speed: number; slot: number }[] = [];
+  private airportCache: Record<number, boolean> = {}; private airportStamp = -1;
   private planeState: { arc: number; t: number; speed: number; dir: number; slot: number }[] = [];
   private maxFlow = 1;
   private shipRoutes: number[][] = [];
@@ -181,7 +182,10 @@ export class TradeLayer {
     for (const st of this.planeState) {
       const arc = this.arcs[st.arc];
       const idx = st.arc * MAX_PLANES_PER + st.slot;
-      const count = Math.round(Math.min(1, arc.strength * 1.3) * MAX_PLANES_PER);
+      // international flights need an airport at both ends
+      const hasPort = (n: number) => { let c = this.airportCache[n]; if (c === undefined || this.airportStamp !== s.day) c = this.airportCache[n] = s.regions.some((r) => r.nation === n && (r.buildings.airport ?? 0) > 0); return c; };
+      const flying = hasPort(arc.a) && hasPort(arc.b);
+      const count = flying ? Math.round(Math.min(1, arc.strength * 1.3) * MAX_PLANES_PER) : 0;
       if (st.slot >= count) { dummy.position.set(0, -200, 0); dummy.scale.setScalar(0.0001); dummy.updateMatrix(); this.planes.setMatrixAt(idx, dummy.matrix); continue; }
       st.t = (st.t + st.speed * dt) % 1;
       const t = st.dir > 0 ? st.t : 1 - st.t;
@@ -189,6 +193,7 @@ export class TradeLayer {
       dummy.position.copy(v); dummy.lookAt(v.x + tan.x * st.dir, v.y + tan.y * st.dir, v.z + tan.z * st.dir); dummy.scale.setScalar(1); dummy.updateMatrix();
       this.planes.setMatrixAt(idx, dummy.matrix);
     }
+    this.airportStamp = s.day;
     this.planes.instanceMatrix.needsUpdate = true;
   }
 }
