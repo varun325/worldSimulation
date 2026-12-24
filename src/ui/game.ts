@@ -22,6 +22,9 @@ export class Game {
   highlightPolicy: PolicyKey | null = null;
   recentNews: NewsItem[] = [];
   listeners = new Set<() => void>();
+  menuOpen = false;
+  /** Assigned by the menu module; opens the Main Menu (pauses and autosaves first). */
+  openMenu: () => void = () => {};
   constructor(public sim: Simulation, public gfx: GameRenderer) { this.selected = sim.s.player; }
 
   get s() { return this.sim.s; }

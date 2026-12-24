@@ -6,12 +6,13 @@ export function mountKeys(g: Game, closeInspect: () => boolean) {
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     const t = e.target as HTMLElement;
     const typing = t && (t.tagName === 'INPUT' && (t as HTMLInputElement).type !== 'range' || t.tagName === 'SELECT' || t.tagName === 'TEXTAREA');
-    if (document.getElementById('start')?.childElementCount) return;
+    if (document.getElementById('start')?.childElementCount || g.menuOpen) return;
     if (g.s.pendingDilemma) return; // the decision modal owns the keyboard
     if (e.key === 'Escape') {
       if (closeInspect()) return;
       if (g.cinema) return g.toggleCinema();
-      if (g.drawerOpen) { g.drawerOpen = false; g.changed(); }
+      if (g.drawerOpen) { g.drawerOpen = false; g.changed(); return; }
+      g.openMenu();
       return;
     }
     if (typing) return;

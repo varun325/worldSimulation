@@ -13,15 +13,27 @@ import { mountHud } from './ui/hud';
 import { mountDrawer } from './ui/drawer';
 import { mountTicker, mountAdvisor, mountInspect, mountDilemma, toast } from './ui/panels';
 import { mountKeys } from './ui/keys';
+import { mountMenu } from './ui/menu';
 import { GOVS } from './sim/governments';
 import { Autosaver } from './storage/autosave';
 import { loadPrefs, savePrefs, loadSession, clearActiveSession, StorageError, type Prefs } from './storage/persistence';
+import type { StartController } from './ui/start';
 import { LENSES } from './render/terrain';
 
 const TICKS_PER_SEC = 3;
 
-function startGame(cfg: StartConfig) {
-  begin(new Simulation({ seed: cfg.seed, nations: cfg.nations, player: cfg.player }));
+let startCtl: StartController | null = null;
+const makeSim = (cfg: StartConfig) => new Simulation({ seed: cfg.seed, nations: cfg.nations, player: cfg.player, disasterFrequency: cfg.disasterFrequency, growthSpeed: cfg.growthSpeed });
+function startGame(cfg: StartConfig) { begin(makeSim(cfg)); }
+
+/** From the menu: persist the new world as its own slot, make it active, then reload into it (clean renderer, no leaks). */
+async function createWorldAndReload(cfg: StartConfig) {
+  const saver = new Autosaver(makeSim(cfg), undefined);
+  await saver.now();
+  if (saver.error) { toast(saver.error); return; }
+  savePrefs({ activeSessionId: saver.id });
+  try { sessionStorage.setItem('ws.autoplay', '1'); } catch { /* optional */ }
+  location.reload();
 }
 
 function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
@@ -34,6 +46,13 @@ function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
   gfx.setSelectedNation(sim.s.player);
   mountHud(game); mountDrawer(game); mountTicker(game); mountAdvisor(game);
   const inspect = mountInspect(game);
+  mountMenu(game, saver, {
+    load: async (id) => { await saver.now(); savePrefs({ activeSessionId: id }); location.reload(); },
+    newWorld: () => {
+      startCtl ??= mountStart(startGame, { hidden: true });
+      startCtl.show({ onBack: () => game.openMenu(), onStart: (cfg) => { void createWorldAndReload(cfg); } });
+    },
+  });
   mountDilemma(game);
   mountKeys(game, () => { if (inspect.open) { inspect.hide(); return true; } return false; });
   gfx.focusNation(sim.s.player);
@@ -41,7 +60,9 @@ function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
     if (restored.lens && LENSES.some((l) => l.id === restored.lens)) game.setLens(restored.lens as any);
     if (restored.night) game.toggleNight();
     if (restored.cinema) game.toggleCinema();
-    game.speed = 0; game.lastSpeed = restored.speed || 1;   // resume paused so nothing happens before the player is ready
+    game.lastSpeed = restored.speed || 1;
+    let auto = false; try { auto = sessionStorage.getItem('ws.autoplay') === '1'; sessionStorage.removeItem('ws.autoplay'); } catch { /* optional */ }
+    game.speed = auto ? game.lastSpeed : 0;   // a fresh world runs; a resumed one waits for the player
   }
   let wasPaused = game.speed === 0;
   game.onChange(() => {
@@ -110,7 +131,7 @@ async function boot() {
       if (!(e instanceof StorageError) || e.code !== 'unavailable') clearActiveSession();
     }
   }
-  mountStart(startGame);
+  startCtl = mountStart(startGame);
   if (notice) toast(notice);
 }
 void boot();

@@ -101,6 +101,8 @@ export interface SimState {
   pendingDilemma: Dilemma | null; dilemmaId: number;
   nextCrisis: number;
   speedLock?: boolean;
+  /** Per-world tuning chosen in the menu. Absent in older saves (treated as 1). */
+  settings?: { disasterFreq: number; growth: number };
 }
 
 export type Command =

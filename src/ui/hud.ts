@@ -24,13 +24,14 @@ export function mountHud(g: Game) {
     <div class="clock"><div class="date" aria-label="Date"></div><div class="speed" role="group" aria-label="Simulation speed">
       ${SPEED_ICONS.map((ic, i) => `<button data-s="${i}" aria-label="${SPEED_LABELS[i]}" title="${SPEED_LABELS[i]} (${i + 1})">${icon(ic)}</button>`).join('')}</div></div>`;
   lens.innerHTML = LENSES.map((l) => `<button data-l="${l.id}" aria-pressed="false" title="Map lens: ${l.label} (${l.key})"><kbd>${l.key}</kbd>${l.label}</button>`).join('') +
-    `<span class="sep"></span><button id="btn-night" aria-pressed="false" title="Day/night cycle (N)">Night</button><button id="btn-cine" aria-pressed="false" title="Cinema mode (H)">Cinema</button><button id="btn-drawer" aria-pressed="true" title="Command console (D)">Console</button>`;
+    `<span class="sep"></span><button id="btn-night" aria-pressed="false" title="Day/night cycle (N)">Night</button><button id="btn-cine" aria-pressed="false" title="Cinema mode (H)">Cinema</button><button id="btn-drawer" aria-pressed="true" title="Command console (D)">Console</button><button id="btn-menu" title="Main menu (Esc)">Menu</button>`;
   top.addEventListener('click', (e) => { const b = (e.target as HTMLElement).closest('button[data-s]') as HTMLElement | null; if (b) g.setSpeed(+b.dataset.s!); });
   lens.addEventListener('click', (e) => {
     const t = e.target as HTMLElement; const b = t.closest('button[data-l]') as HTMLElement | null;
     if (b) g.setLens(b.dataset.l as any);
     if (t.closest('#btn-night')) g.toggleNight();
     if (t.closest('#btn-cine')) g.toggleCinema();
+    if (t.closest('#btn-menu')) g.openMenu();
     if (t.closest('#btn-drawer')) { g.drawerOpen = !g.drawerOpen; g.changed(); }
   });
   let exit = document.getElementById('cine-exit') as HTMLButtonElement | null;

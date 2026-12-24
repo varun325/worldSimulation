@@ -6,7 +6,7 @@ export const AUTOSAVE_DAYS = 30;
 
 export function metaOf(sim: Simulation, era = 'I'): SessionMeta {
   const s = sim.s, n = s.nations[s.player];
-  return { nationName: n.name, era, population: n.pop, gdp: n.gdp, inGameDate: dateString(s.day), inGameDay: s.day, savedAt: Date.now(), seed: s.seed, nationCount: s.nations.length, government: n.gov, label: n.name };
+  return { nationName: n.name, era, population: n.pop, gdp: n.gdp, inGameDate: dateString(s.day), inGameDay: s.day, savedAt: Date.now(), seed: s.seed, nationCount: s.nations.length, government: n.gov, label: `${n.name} · seed ${s.seed}` };
 }
 
 const idle = (fn: () => void) => ('requestIdleCallback' in window ? (window as any).requestIdleCallback(fn, { timeout: 1500 }) : setTimeout(fn, 50));

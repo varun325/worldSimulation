@@ -222,3 +222,24 @@ body.cinema #cine-exit:hover, body.cinema #cine-exit:focus-visible { opacity: 1;
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; scroll-behavior: auto !important; }
 }
+
+/* ---------- Main menu (records office) ---------- */
+#menu { position: fixed; inset: 0; z-index: 48; display: grid; place-items: center; background: rgba(11, 14, 19, 0.82); animation: fade 160ms ease-out; }
+#menu .sheet { width: min(880px, calc(100vw - 32px)); max-height: calc(100vh - 32px); overflow: auto; background: var(--bg1); border: 1px solid var(--line2); padding: 24px; display: grid; gap: 24px; align-content: start; animation: enter 160ms ease-out; }
+#menu header { display: flex; align-items: flex-end; justify-content: space-between; gap: 16px; padding-bottom: 16px; border-bottom: 1px solid var(--line2); }
+#menu h1 { font: 700 24px/32px var(--sans); letter-spacing: 0.02em; }
+#menu header .primary { min-width: 176px; min-height: 52px; font-size: 14px; }
+#menu .menu-actions { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
+#menu .notice { border: 1px solid var(--brass); color: var(--ink); padding: 8px 12px; }
+#menu table.sess { width: 100%; border-collapse: collapse; margin-top: 8px; }
+#menu table.sess th { text-align: left; font: 500 11px/16px var(--sans); letter-spacing: 0.08em; text-transform: uppercase; color: var(--ink3); padding: 4px 8px 4px 0; border-bottom: 1px solid var(--line2); }
+#menu table.sess td { padding: 8px 8px 8px 0; border-bottom: 1px solid var(--line); vertical-align: middle; max-width: 220px; }
+#menu table.sess tr.active td:first-child { box-shadow: inset 2px 0 0 var(--brass); padding-left: 8px; }
+#menu table.sess td.num { white-space: nowrap; }
+#menu table.sess td.acts { display: flex; gap: 4px; justify-content: flex-end; }
+#menu table.sess td.acts button { font-size: 11px; padding: 0 8px; }
+#menu .sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); }
+@media (max-width: 720px) { #menu table.sess th:nth-child(3), #menu table.sess td:nth-child(3), #menu table.sess th:nth-child(4), #menu table.sess td:nth-child(4) { display: none; } }
+#start .seg3 { display: grid; grid-template-columns: repeat(auto-fit, minmax(72px, 1fr)); }
+#start .seg3 button { font-size: 11px; border-right-width: 0; }
+#start .seg3 button:last-child { border-right-width: 1px; }

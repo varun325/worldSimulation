@@ -36,6 +36,10 @@ export interface SimOptions {
   nations?: NationSpec[];
   player?: number;
   playerGov?: GovType;
+  /** Multiplier on disasters and crisis dilemmas (0.25 calm … 3 chaotic). */
+  disasterFrequency?: number;
+  /** Multiplier on population/urban growth (0.5 slow … 2 fast). */
+  growthSpeed?: number;
 }
 
 type Listener = (e: SimEvent) => void;
@@ -57,6 +61,7 @@ export class Simulation {
       this.world = g.world;
       const count = new Set(g.regions.map((r) => r.nation)).size;
       this.s = this.init(seed, g.regions, g.adj, Math.min(opts.player ?? 0, count - 1), opts.playerGov, specs.slice(0, count));
+      this.s.settings = { disasterFreq: opts.disasterFrequency ?? 1, growth: opts.growthSpeed ?? 1 };
     }
   }
 

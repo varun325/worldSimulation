@@ -6,24 +6,29 @@ import type { GovType, PolicyKey } from '../sim/types';
 import { $, esc } from './util';
 import { icon } from './icons';
 
-export interface StartConfig { seed: number; nations: NationSpec[]; player: number }
+export interface StartConfig { seed: number; nations: NationSpec[]; player: number; disasterFrequency: number; growthSpeed: number }
+export const DISASTER_LEVELS = [{ v: 0.25, label: 'Rare' }, { v: 1, label: 'Normal' }, { v: 2, label: 'Frequent' }, { v: 3, label: 'Relentless' }];
+export const GROWTH_LEVELS = [{ v: 0.5, label: 'Slow' }, { v: 1, label: 'Standard' }, { v: 2, label: 'Fast' }];
+export interface StartController { show(opts?: { onBack?: () => void; onStart?: (c: StartConfig) => void }): void }
 interface Row { name: string; color: string; gov: GovType; policies: Partial<Record<PolicyKey, number>> }
 
-export function mountStart(onStart: (c: StartConfig) => void) {
+export function mountStart(onStart: (c: StartConfig) => void, opts: { onBack?: () => void; hidden?: boolean } = {}): StartController {
   const root = $('#start');
   let rows: Row[] = DEFAULT_NATIONS.map((d) => ({ name: d.name!, color: d.color!, gov: d.gov, policies: {} }));
-  let sel = 0, player = 0, seed = 20250101, error = '';
+  let sel = 0, player = 0, seed = 20250101, error = '', disasters = 1, growth = 1;
   let previewTimer = 0;
 
   const render = () => {
     const cur = rows[sel], gov = GOVS[cur.gov];
     root.innerHTML = `
       <header><div><div class="eyebrow">Executive briefing</div><b style="font-size:14px;letter-spacing:.12em;text-transform:uppercase">World Simulation</b></div>
-        <div class="mini"><label class="eyebrow" for="seed">Map seed</label><input id="seed" type="number" value="${seed}" min="1" step="1" aria-label="Map seed"><button data-act="rand">Randomise map</button></div></header>
+        <div class="mini">${opts.onBack ? '<button data-act="back">Back to menu</button>' : ''}<label class="eyebrow" for="seed">Map seed</label><input id="seed" type="number" value="${seed}" min="1" step="1" aria-label="Map seed"><button data-act="rand">Randomise map</button></div></header>
       <div class="stage">
         <section class="col" aria-label="Nation roster"><h2 class="hd">Nations <span class="num">${rows.length} / ${MAX_NATIONS}</span></h2>
           <div class="roster">${rows.map((r, i) => `<div class="rrow"><button class="pick ${i === sel ? 'on' : ''}" data-pick="${i}" aria-pressed="${i === sel}"><span class="swatch" style="background:${esc(r.color)}"></span><span class="trunc">${esc(r.name || 'Unnamed')}</span>${i === player ? '<span class="badge brass">You</span>' : ''}</button><button class="rm" data-rm="${i}" aria-label="Remove ${esc(r.name)}" ${rows.length <= 1 ? 'disabled' : ''}>${icon('x', 16)}</button></div>`).join('')}</div>
           <button data-act="add" ${rows.length >= MAX_NATIONS ? 'disabled' : ''}>Add nation</button>
+          <div class="field"><span class="eyebrow">Disaster frequency</span><div class="seg3" role="group" aria-label="Disaster frequency">${DISASTER_LEVELS.map((l) => `<button data-dis="${l.v}" aria-pressed="${l.v === disasters}">${l.label}</button>`).join('')}</div></div>
+          <div class="field"><span class="eyebrow">Growth speed</span><div class="seg3" role="group" aria-label="Growth speed">${GROWTH_LEVELS.map((l) => `<button data-gro="${l.v}" aria-pressed="${l.v === growth}">${l.label}</button>`).join('')}</div></div>
           <p class="copy">Nations are placed west to east in list order. Neighbours are whoever shares a border once the map grows its territories.</p>
           <canvas class="preview" id="preview" width="${(N - 1) / 2 + 1}" height="${(N - 1) / 2 + 1}" aria-label="Map preview"></canvas></section>
         <section class="dossier sel col" aria-label="Nation dossier"><div class="file">File ${String(sel + 1).padStart(2, '0')} / ${esc((cur.name || 'Unnamed').toUpperCase())}</div>
@@ -90,6 +95,8 @@ export function mountStart(onStart: (c: StartConfig) => void) {
     error = '';
     if ((b = q('[data-pick]'))) { sel = +b.dataset.pick!; return render(); }
     if ((b = q('[data-rm]'))) { const i = +b.dataset.rm!; if (rows.length > 1) { rows.splice(i, 1); if (player === i) player = 0; else if (player > i) player--; sel = Math.min(sel, rows.length - 1); render(); } return; }
+    if ((b = q('[data-dis]'))) { disasters = +b.dataset.dis!; return render(); }
+    if ((b = q('[data-gro]'))) { growth = +b.dataset.gro!; return render(); }
     if ((b = q('[data-color]'))) { rows[sel].color = b.dataset.color!; return render(); }
     if ((b = q('[data-gov]'))) { rows[sel].gov = b.dataset.gov as GovType; rows[sel].policies = {}; return render(); }
     if ((b = q('[data-act]'))) {
@@ -100,16 +107,18 @@ export function mountStart(onStart: (c: StartConfig) => void) {
         sel = rows.length - 1; render();
       } else if (a === 'rand') { seed = 1 + Math.floor(Math.random() * 999999999); render(); }
       else if (a === 'me') { player = sel; render(); }
+      else if (a === 'back') { root.style.display = 'none'; root.innerHTML = ''; opts.onBack?.(); }
       else if (a === 'polreset') { rows[sel].policies = {}; render(); }
       else if (a === 'go') {
         const names = rows.map((r) => r.name.trim().toLowerCase());
         if (names.some((n) => !n)) { error = 'Every nation needs a name.'; return render(); }
         if (new Set(names).size !== names.length) { error = 'Two nations share a name. Rename one to continue.'; return render(); }
         root.classList.add('leaving');
-        const cfg: StartConfig = { seed, player, nations: rows.map((r) => ({ name: r.name.trim(), color: r.color, gov: r.gov, policies: r.policies })) };
+        const cfg: StartConfig = { seed, player, disasterFrequency: disasters, growthSpeed: growth, nations: rows.map((r) => ({ name: r.name.trim(), color: r.color, gov: r.gov, policies: r.policies })) };
         setTimeout(() => { root.innerHTML = ''; root.classList.remove('leaving'); root.style.display = 'none'; onStart(cfg); }, 240);
       }
     }
   });
-  render();
+  if (opts.hidden) { root.style.display = 'none'; root.innerHTML = ''; } else render();
+  return { show(o) { if (o?.onBack) opts.onBack = o.onBack; if (o?.onStart) onStart = o.onStart; root.style.display = ''; render(); (root.querySelector('button.pick.on') as HTMLElement | null)?.focus(); } };
 }

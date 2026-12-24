@@ -76,7 +76,7 @@ export function aiPick(c: Ctx, nation: number, d: DilemmaOption[]): number {
 export function stepCrises(c: Ctx) {
   const s = c.s;
   if (c.quiet || s.day < s.nextCrisis || s.pendingDilemma) return;
-  s.nextCrisis = s.day + Math.floor(randRange(s, 480, 960));
+  s.nextCrisis = s.day + Math.floor(randRange(s, 480, 960) / (s.settings?.disasterFreq || 1));
   const kind = pick(s, ['pandemic', 'recession', 'resource', 'disaster', 'resource', 'disaster'] as const);
   const player = s.player;
   const global = kind === 'pandemic' || kind === 'recession';
@@ -124,7 +124,7 @@ export function resolveDilemma(c: Ctx, option: number) {
 export function stepDisasters(c: Ctx) {
   const s = c.s;
   for (const r of s.regions) {
-    if (!chance(s, (r.seismic * 0.00004 + r.weather * 0.00005))) continue;
+    if (!chance(s, (r.seismic * 0.00004 + r.weather * 0.00005) * (s.settings?.disasterFreq ?? 1))) continue;
     const quake = r.seismic > r.weather;
     const n = s.nations[r.nation];
     const sev = 0.3 + rand(s) * 0.7;
