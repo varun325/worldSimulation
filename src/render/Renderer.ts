@@ -6,13 +6,15 @@ import { Terrain, type Lens } from './terrain';
 import { Settlements, type EntityKind } from './settlements';
 import { Smog, Overlays } from './effects';
 import { TradeLayer } from './trade';
+import { SkyRig } from './sky';
+import { PostFX } from './post';
 
 export type PickResult =
   | { type: 'entity'; kind: EntityKind; arch?: string; region: number; point: THREE.Vector3 }
   | { type: 'terrain'; region: number; point: THREE.Vector3 }
   | { type: 'none' };
 
-const DAY_BG = new THREE.Color('#0B0E13'), NIGHT_BG = new THREE.Color('#030508');
+const DAY_FOG = new THREE.Color('#b4c6d6'), NIGHT_FOG = new THREE.Color('#04060a');
 
 export class GameRenderer {
   renderer: THREE.WebGLRenderer;
@@ -24,9 +26,13 @@ export class GameRenderer {
   smog = new Smog();
   overlays: Overlays;
   trade: TradeLayer;
-  private hemi = new THREE.HemisphereLight('#8aa0c0', '#1b2018', 0.7);
-  private sun = new THREE.DirectionalLight('#a9c2e8', 1.9);   // cool key light
-  private rim = new THREE.DirectionalLight('#ffb36b', 1.1);   // warm low-angle rim
+  private hemi = new THREE.HemisphereLight('#9db6d0', '#3b3a2c', 0.18);
+  private sun = new THREE.DirectionalLight('#fff0d8', 2.6);
+  skyRig: SkyRig;
+  post: PostFX | null = null;
+  /** Post-processing (ambient occlusion, bloom) on/off; shadows follow `shadows`. */
+  postEnabled = true;
+  private sunAzim = 35; private sunElev = 42; private lastEnv = 0;
   private raycaster = new THREE.Raycaster();
   private nationColors: THREE.Color[];
   private tween: { t: number; dur: number; fromT: THREE.Vector3; toT: THREE.Vector3; fromD: number; toD: number } | null = null;
@@ -46,12 +52,16 @@ export class GameRenderer {
     const s = sim.s;
     this.renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
     this.renderer.setPixelRatio(Math.min(2, window.devicePixelRatio));
-    this.renderer.setClearColor(DAY_BG);
+    this.renderer.setClearColor(DAY_FOG);
     this.renderer.toneMapping = THREE.ACESFilmicToneMapping;
-    this.renderer.toneMappingExposure = 1.12;
-    this.scene.background = DAY_BG.clone();
-    this.scene.fog = new THREE.Fog(DAY_BG.clone(), 220, 520);
-    this.camera = new THREE.PerspectiveCamera(48, 1, 1, 1200);
+    this.renderer.toneMappingExposure = 1.0;
+    this.renderer.shadowMap.enabled = true;
+    this.renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    this.scene.fog = new THREE.FogExp2(DAY_FOG.clone(), 0.0016);
+    this.skyRig = new SkyRig(this.renderer, this.scene);
+    this.skyRig.updateEnv(true);
+    this.scene.environmentIntensity = 0.28;
+    this.camera = new THREE.PerspectiveCamera(48, 1, 1, 1600);
     this.camera.position.set(0, 135, 150);
     this.controls = new OrbitControls(this.camera, canvas);
     this.controls.enableDamping = true; this.controls.dampingFactor = 0.07;
@@ -60,9 +70,11 @@ export class GameRenderer {
     this.controls.target.set(0, 0, 0);
     this.nationColors = s.nations.map((n) => new THREE.Color(n.color));
 
-    this.sun.position.set(90, 140, 60);
-    this.rim.position.set(-130, 22, -95);
-    this.scene.add(this.hemi, this.sun, this.rim);
+    this.sun.castShadow = true;
+    this.sun.shadow.mapSize.set(4096, 4096);
+    this.sun.shadow.bias = -0.0003; this.sun.shadow.normalBias = 0.12;
+    this.sun.shadow.camera.near = 1; this.sun.shadow.camera.far = 600;
+    this.scene.add(this.hemi, this.sun, this.sun.target);
     this.terrain = new Terrain(sim.world, s.nations.map((n) => n.color));
     this.terrain.initBorders(s);
     this.settlements = new Settlements(sim.world, s);
@@ -74,6 +86,8 @@ export class GameRenderer {
       el.className = 'map-label'; el.textContent = n.name; el.style.setProperty('--c', n.color);
       labelRoot.appendChild(el); this.labelEls.push(el);
     });
+    this.scene.traverse((o) => { if ((o as THREE.Mesh).isMesh && o !== this.skyRig.sky) { /* shadow flags are set per layer */ } });
+    this.terrain.mesh.receiveShadow = true;
     this.resize();
     window.addEventListener('resize', () => this.resize());
     this.sync();
@@ -84,6 +98,7 @@ export class GameRenderer {
     this.renderer.setSize(w, h, false);
     this.camera.aspect = w / h; this.camera.updateProjectionMatrix();
     this.smog.setScale(h);
+    this.post?.setSize(w, h);
   }
 
   setLens(l: Lens) { this.terrain.lens = l; this.dirtyColors = true; }
@@ -134,13 +149,15 @@ export class GameRenderer {
 
   private applyNight(n: number) {
     this.night = n;
-    const bg = this.scene.background as THREE.Color;
-    bg.copy(DAY_BG).lerp(NIGHT_BG, n);
-    (this.scene.fog as THREE.Fog).color.copy(bg);
-    this.renderer.setClearColor(bg);
-    this.hemi.intensity = 0.7 - 0.38 * n; this.sun.intensity = 1.9 * (1 - n * 0.82);
-    this.rim.intensity = 1.1 * (1 - n * 0.9);
-    this.sun.color.set(n > 0.4 ? '#6f8fd0' : '#a9c2e8');
+    const fog = this.scene.fog as THREE.FogExp2;
+    fog.color.copy(DAY_FOG).lerp(NIGHT_FOG, n);
+    this.renderer.setClearColor(fog.color);
+    const low = THREE.MathUtils.clamp(1 - this.sunElev / 30, 0, 1);       // warmer as the sun drops
+    this.sun.color.set('#fff0d8').lerp(new THREE.Color('#ff9a4d'), low * 0.8);
+    this.sun.intensity = 2.6 * (1 - n);
+    this.hemi.intensity = 0.18 - 0.1 * n;
+    this.scene.environmentIntensity = 0.28 * (1 - n * 0.9);
+    this.renderer.toneMappingExposure = 1.0 + 0.25 * n;
     this.settlements.setNight(n);
   }
 
@@ -150,9 +167,11 @@ export class GameRenderer {
     if (this.dayNight) {
       this.dayPhase = (this.dayPhase + dt / 60) % 1;      // 60 s per day
       const a = this.dayPhase * Math.PI * 2;
-      this.sun.position.set(Math.cos(a) * 150, Math.sin(a) * 140 + 10, 60);
+      this.sunElev = Math.sin(a) * 62; this.sunAzim = 35 + Math.cos(a) * 70;
+      this.skyRig.setSun(this.sunElev, this.sunAzim);
       const night = THREE.MathUtils.smoothstep(-Math.sin(a), -0.1, 0.35);
       this.applyNight(night);
+      if (this.time - this.lastEnv > 0.6) { this.skyRig.updateEnv(); this.lastEnv = this.time; }
     }
     if (this.tween) {
       const tw = this.tween; tw.t += dt;
@@ -166,6 +185,11 @@ export class GameRenderer {
     const t = this.controls.target, lim = WS * 0.55;
     t.x = Math.max(-lim, Math.min(lim, t.x)); t.z = Math.max(-lim, Math.min(lim, t.z));
     this.controls.update();
+    // sun and shadow frustum follow the view target so close-up detail stays crisp
+    const tg = this.controls.target, dist = this.camera.position.distanceTo(tg), half = THREE.MathUtils.clamp(dist * 0.85, 24, 150);
+    this.sun.position.copy(tg).addScaledVector(this.skyRig.sunDir, 260); this.sun.target.position.copy(tg);
+    const sc = this.sun.shadow.camera; sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.updateProjectionMatrix();
+    this.skyRig.follow(this.camera, this.time);
     if (this.dirtyColors && this.time - this.lastColorUpdate > 0.5) {
       this.terrain.updateColors(s, this.nationColors);
       this.dirtyColors = false; this.lastColorUpdate = this.time;
@@ -188,6 +212,7 @@ export class GameRenderer {
       el.classList.toggle('player', n.isPlayer);
     });
     if (this.skipRender) { this.camera.updateMatrixWorld(); this.terrain.mesh.updateMatrixWorld(); return; }
-    this.renderer.render(this.scene, this.camera);
+    if (this.postEnabled && !this.post) this.post = new PostFX(this.renderer, this.scene, this.camera, this.canvas.clientWidth || window.innerWidth, this.canvas.clientHeight || window.innerHeight);
+    if (this.post && this.postEnabled) this.post.render(dt); else this.renderer.render(this.scene, this.camera);
   }
 }

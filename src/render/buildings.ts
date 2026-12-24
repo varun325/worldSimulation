@@ -59,7 +59,7 @@ export class BuildingLayer {
     let g = this.geo.get(arch);
     if (!g) { g = BUILDERS[arch](); this.geo.set(arch, g); }
     m = new THREE.InstancedMesh(g, this.mat, next);
-    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0;
+    m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); m.frustumCulled = false; m.count = 0; m.castShadow = true; m.receiveShadow = true;
     m.setColorAt(0, new THREE.Color(1, 1, 1));
     this.capacity.set(arch, next); this.meshes.set(arch, m); this.owner.set(arch, new Int32Array(next));
     this.group.add(m);

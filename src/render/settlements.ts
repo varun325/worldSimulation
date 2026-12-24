@@ -97,6 +97,7 @@ export class Settlements {
     this.group.add(this.roads.group, this.buildings.group, this.ports, this.trees, this.military, this.capitals);
     this.portPick = [{ mesh: this.ports, kind: 'port', region: (i) => this.portRegions[i] }];
     this.trees.instanceColor!.needsUpdate = true;
+    for (const m of [this.trees, this.ports, this.military]) { m.castShadow = true; m.receiveShadow = true; }
     if (this.ports.instanceColor) this.ports.instanceColor.needsUpdate = true; this.military.instanceColor!.needsUpdate = true;
     this.ports.instanceMatrix.needsUpdate = true;
   }

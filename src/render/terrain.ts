@@ -14,8 +14,8 @@ export const LENSES: { id: Lens; label: string; key: string }[] = [
 
 // Desaturated matte slate / charcoal / olive: a war-room scale model, not a cartoon.
 const PALETTE: Record<number, string> = {
-  [CB.deep]: '#05080d', [CB.shallow]: '#0c141e', [CB.beach]: '#6b6759', [CB.desert]: '#7a7058', [CB.plains]: '#4b5340',
-  [CB.forest]: '#343f30', [CB.hills]: '#585d4e', [CB.mountain]: '#595c61', [CB.snow]: '#b4bac2', [CB.river]: '#2f4458',
+  [CB.deep]: '#14303f', [CB.shallow]: '#2b5a68', [CB.beach]: '#cdbf94', [CB.desert]: '#c0a56f', [CB.plains]: '#6f8844',
+  [CB.forest]: '#4d6b35', [CB.hills]: '#7b8052', [CB.mountain]: '#7e786d', [CB.snow]: '#eef2f6', [CB.river]: '#3d6e86',
 };
 
 const ramp = (stops: [number, string][]) => {
@@ -92,16 +92,16 @@ export class Terrain {
             float w = max(fwidth(vElev), 1e-4);
             float minor = 1.0 - clamp(abs(fract(vElev - 0.5) - 0.5) / (w * 1.1), 0.0, 1.0);
             float major = 1.0 - clamp(abs(fract(vElev / 4.0 - 0.5) - 0.5) * 4.0 / (w * 1.6), 0.0, 1.0);
-            float k = clamp(minor * 0.14 + major * 0.30, 0.0, 0.4) * clamp(w * 40.0, 0.0, 1.0);
+            float k = clamp(minor * 0.05 + major * 0.11, 0.0, 0.16) * clamp(w * 40.0, 0.0, 1.0);
             diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.84), k);
           }`);
     };
     this.mesh = new THREE.Mesh(geo, mat);
-    this.mesh.receiveShadow = false;
+    this.mesh.receiveShadow = true;
 
     const wg = new THREE.PlaneGeometry(WS * 3, WS * 3);
     wg.rotateX(-Math.PI / 2);
-    this.water = new THREE.Mesh(wg, new THREE.MeshPhongMaterial({ color: '#070B12', transparent: true, opacity: 0.88, shininess: 38, specular: new THREE.Color('#26364d') }));
+    this.water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: '#1f5470', transparent: true, opacity: 0.82, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.4 }));
     this.water.position.y = -0.05;
 
     // precompute smooth interpolation of region values: inverse-square blend of the 3 nearest region centroids
@@ -161,8 +161,8 @@ export class Terrain {
   updateColors(s: SimState, nationColors: THREE.Color[]) {
     const out = this.colors, base = this.base, c = this.tmp;
     const vals = s.regions.map((r) => (this.lens === 'political' ? 0 : this.regionValue(s, r, this.lens)));
-    const polAlpha = 0.2;
-    const slate = new THREE.Color('#5a6270');
+    const polAlpha = 0.035;
+    const slate = new THREE.Color('#7a8494');
     for (let k = 0; k < N * N; k++) {
       const o = k * 3;
       const own = this.vOwn[k];
@@ -171,7 +171,7 @@ export class Terrain {
       if (this.lens === 'political') {
         const nation = s.regions[own].nation;
         const nc = this.tmp.copy(nationColors[nation]).lerp(slate, 0.4);
-        const a = nation === this.selectedNation ? 0.34 : polAlpha;
+        const a = nation === this.selectedNation ? 0.07 : polAlpha;
         r = r + (nc.r - r) * a; g = g + (nc.g - g) * a; b = b + (nc.b - b) * a;
         const bd = this.border[k];
         if (bd > 0) { const m = 1 - 0.75 * bd; r *= m; g *= m; b *= m; }
