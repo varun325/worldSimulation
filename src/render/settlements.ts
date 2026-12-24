@@ -5,8 +5,9 @@ import type { SimState } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
 import { BuildingLayer, type Pickable, type EntityKind } from './buildings';
 import { RoadLayer } from './roads';
+import { conifer, broadleaf, treeMaterial } from './vegetation';
 
-export const MAXT = 64;
+export const MAXT = 110;
 export const MAXM = 8;
 const dummy = new THREE.Object3D();
 const hide = (m: THREE.InstancedMesh, i: number) => { dummy.position.set(0, -200, 0); dummy.scale.setScalar(0.0001); dummy.updateMatrix(); m.setMatrixAt(i, dummy.matrix); };
@@ -29,12 +30,13 @@ export class Settlements {
   roads: RoadLayer;
   ports: THREE.InstancedMesh;
   trees: THREE.InstancedMesh;
+  treesB: THREE.InstancedMesh;
   military: THREE.InstancedMesh;
   capitals: THREE.Group = new THREE.Group();
   private portPick: Pickable[] = [];
   /** Port markers plus every building archetype mesh (created lazily as eras unlock them). */
   get pickables(): Pickable[] { return [...this.portPick, ...this.buildings.pickables.filter((p) => p.mesh.count > 0)]; }
-  private tpos: { x: number; z: number; y: number; rnd: number; thr: number; d: number }[][] = [];
+  private tpos: { x: number; z: number; y: number; rnd: number; thr: number; d: number; sp: number }[][] = [];
   private portRegions: number[] = [];
   /** world positions of chimney tops per region, for smog emitters */
   get chimneyTops() { return this.buildings.chimneyTops; }
@@ -58,9 +60,10 @@ export class Settlements {
       this.ports.setColorAt(i, col.set(s.nations[r.nation].color).lerp(new THREE.Color('#ffffff'), 0.25));
     });
     // ---- trees
-    const tg = new THREE.ConeGeometry(0.34, 1.15, 5); tg.translate(0, 0.65, 0);
-    this.trees = new THREE.InstancedMesh(tg, new THREE.MeshStandardMaterial({ roughness: 0.9 }), R * MAXT);
-    this.trees.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
+    const tmat = treeMaterial();
+    this.trees = new THREE.InstancedMesh(conifer(), tmat, R * MAXT);
+    this.treesB = new THREE.InstancedMesh(broadleaf(), tmat, R * MAXT);
+    this.trees.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.treesB.instanceMatrix.setUsage(THREE.DynamicDrawUsage);
     for (const r of s.regions) {
       const arr: typeof this.tpos[number] = [];
       for (let t = 0; t < MAXT; t++) {
@@ -72,8 +75,8 @@ export class Settlements {
           const d = Math.hypot(x - r.cx, z - r.cz);
           ok = y > 0.6 && y < 7 && d > 5.5;
         }
-        arr.push({ x, z, y: ok ? y : -50, rnd: rnd(), thr: rnd(), d: Math.hypot(x - r.cx, z - r.cz) });
-        this.trees.setColorAt(r.id * MAXT + t, col.setHSL(0.27 + rnd() * 0.06, 0.45, 0.22 + rnd() * 0.12));
+        arr.push({ x, z, y: ok ? y : -50, rnd: rnd(), thr: rnd(), d: Math.hypot(x - r.cx, z - r.cz), sp: rnd() });
+        col.setHSL(0.27 + rnd() * 0.06, 0.12 + rnd() * 0.1, 0.9 + rnd() * 0.22); this.trees.setColorAt(r.id * MAXT + t, col); this.treesB.setColorAt(r.id * MAXT + t, col);
       }
       this.tpos.push(arr);
     }
@@ -94,10 +97,10 @@ export class Settlements {
       g.position.set(r.cx, Math.max(0, heightAt(world, r.cx, r.cz)) + 1.2, r.cz);
       this.capitals.add(g);
     }
-    this.group.add(this.roads.group, this.buildings.group, this.ports, this.trees, this.military, this.capitals);
+    this.group.add(this.roads.group, this.buildings.group, this.ports, this.trees, this.treesB, this.military, this.capitals);
     this.portPick = [{ mesh: this.ports, kind: 'port', region: (i) => this.portRegions[i] }];
-    this.trees.instanceColor!.needsUpdate = true;
-    for (const m of [this.trees, this.ports, this.military]) { m.castShadow = true; m.receiveShadow = true; }
+    this.trees.instanceColor!.needsUpdate = true; this.treesB.instanceColor!.needsUpdate = true;
+    for (const m of [this.trees, this.treesB, this.ports, this.military]) { m.castShadow = true; m.receiveShadow = true; }
     if (this.ports.instanceColor) this.ports.instanceColor.needsUpdate = true; this.military.instanceColor!.needsUpdate = true;
     this.ports.instanceMatrix.needsUpdate = true;
   }
@@ -108,13 +111,15 @@ export class Settlements {
     if (changed) this.roads.update(s, this.buildings.layouts);
     for (const r of s.regions) {
       // trees thin out where air is dirty or ground is barren
-      const green = Math.max(0.04, r.fertility * (1 - r.pollution * 0.85)) * (r.biome === 'desert' ? 0.25 : r.biome === 'mountain' ? 0.3 : 1);
+      const green = Math.max(0.04, r.fertility * (1 - r.pollution * 0.85)) * (r.biome === 'desert' ? 0.25 : 1);
+      const conPref = r.biome === 'highland' ? 0.85 : r.biome === 'coast' ? 0.12 : 0.3;
       for (let t = 0; t < MAXT; t++) {
         const idx = r.id * MAXT + t, p = this.tpos[r.id][t];
-        if (p.y < -10 || p.thr > green || (r.settled && p.d < this.buildings.radiusOf(r) + 0.8)) { hide(this.trees, idx); continue; }
-        const sc = 0.8 + p.rnd * 0.7;
-        dummy.position.set(p.x, p.y, p.z); dummy.rotation.set(0, p.rnd * 6, 0); dummy.scale.set(sc, sc * (0.9 + p.rnd * 0.5), sc); dummy.updateMatrix();
-        this.trees.setMatrixAt(idx, dummy.matrix);
+        if (p.y < -10 || p.thr > green || (r.settled && p.d < this.buildings.radiusOf(r) + 0.8)) { hide(this.trees, idx); hide(this.treesB, idx); continue; }
+        const sc = 0.8 + p.rnd * 0.75;
+        dummy.position.set(p.x, p.y - 0.03, p.z); dummy.rotation.set(0, p.rnd * 6.28, 0); dummy.scale.set(sc, sc * (0.9 + p.rnd * 0.45), sc); dummy.updateMatrix();
+        const con = p.sp < conPref;
+        (con ? this.trees : this.treesB).setMatrixAt(idx, dummy.matrix); hide(con ? this.treesB : this.trees, idx);
       }
     }
     // military markers ring the capital
@@ -130,7 +135,7 @@ export class Settlements {
         this.military.setMatrixAt(idx, dummy.matrix);
       }
     }
-    for (const m of [this.trees, this.military]) m.instanceMatrix.needsUpdate = true;
+    for (const m of [this.trees, this.treesB, this.military]) m.instanceMatrix.needsUpdate = true;
   }
 
   setNight(n: number) { this.night = n; this.buildings.setNight(n); }

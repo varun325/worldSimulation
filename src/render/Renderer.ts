@@ -8,6 +8,7 @@ import { Smog, Overlays } from './effects';
 import { TradeLayer } from './trade';
 import { SkyRig } from './sky';
 import { PostFX } from './post';
+import { WIND } from './vegetation';
 
 export type PickResult =
   | { type: 'entity'; kind: EntityKind; arch?: string; region: number; point: THREE.Vector3 }
@@ -190,6 +191,8 @@ export class GameRenderer {
     this.sun.position.copy(tg).addScaledVector(this.skyRig.sunDir, 260); this.sun.target.position.copy(tg);
     const sc = this.sun.shadow.camera; sc.left = -half; sc.right = half; sc.top = half; sc.bottom = -half; sc.updateProjectionMatrix();
     this.skyRig.follow(this.camera, this.time);
+    this.terrain.waterFx.update(this.time);
+    WIND.value = this.reduced ? 0 : this.time;
     if (this.dirtyColors && this.time - this.lastColorUpdate > 0.5) {
       this.terrain.updateColors(s, this.nationColors);
       this.dirtyColors = false; this.lastColorUpdate = this.time;

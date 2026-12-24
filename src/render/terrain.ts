@@ -1,5 +1,7 @@
 import * as THREE from 'three';
-import { CB, MAX_H, N, WS, type World } from '../sim/world/worldgen';
+import { CB, MAX_H, N, WS, heightAt, type World } from '../sim/world/worldgen';
+import { makeTerrainTextures } from './textures';
+import { Water, edgeDrop } from './water';
 import type { SimState } from '../sim/types';
 import { totalTrade } from '../sim/economy';
 
@@ -51,6 +53,9 @@ export const LENS_INFO: Record<Lens, { title: string; lo: string; hi: string }> 
 export class Terrain {
   mesh: THREE.Mesh;
   water: THREE.Mesh;
+  waterFx: Water;
+  private uLens = { value: 0 };
+  private fineColors!: Float32Array; private fI0!: Int32Array; private fT!: Float32Array; private M = 0;
   private geo: THREE.PlaneGeometry;
   private base: Float32Array;
   private colors: Float32Array;
@@ -63,46 +68,79 @@ export class Terrain {
   private tmp = new THREE.Color();
 
   constructor(private world: World, nationColors: string[]) {
-    const geo = new THREE.PlaneGeometry(WS, WS, N - 1, N - 1);
-    geo.rotateX(-Math.PI / 2);
-    const pos = geo.attributes.position as THREE.BufferAttribute;
-    for (let k = 0; k < N * N; k++) pos.setY(k, world.heights[k]);
-    geo.computeVertexNormals();
-    this.geo = geo;
+    // Render mesh is subdivided SUB times per cell and displaced by the bicubic height so hills read as smooth land.
+    const SUB = 3, M = (N - 1) * SUB + 1; this.M = M;
+    const fine = new THREE.PlaneGeometry(WS, WS, M - 1, M - 1); fine.rotateX(-Math.PI / 2);
+    const pos = fine.attributes.position as THREE.BufferAttribute;
+    this.fI0 = new Int32Array(M * M * 2); this.fT = new Float32Array(M * M * 2);
+    const splat = new Float32Array(M * M * 4), snowA = new Float32Array(M * M);
+    // per-cell splat weights: grass, forest floor, rock, sand
+    const cw = new Float32Array(N * N * 4);
+    for (let k = 0; k < N * N; k++) {
+      const b = world.cellBiome[k]; const o = k * 4;
+      if (b === CB.plains) { cw[o] = 1; } else if (b === CB.forest) { cw[o + 1] = 1; } else if (b === CB.hills) { cw[o] = 0.55; cw[o + 2] = 0.45; }
+      else if (b === CB.mountain || b === CB.snow) { cw[o + 2] = 1; } else { cw[o + 3] = 1; }
+    }
+    const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
+    for (let j = 0; j < M; j++) for (let i = 0; i < M; i++) {
+      const k = j * M + i, fx = i / SUB, fz = j / SUB, ci = Math.min(N - 2, Math.floor(fx)), cj = Math.min(N - 2, Math.floor(fz)), tx = fx - ci, tz = fz - cj;
+      this.fI0[k * 2] = ci; this.fI0[k * 2 + 1] = cj; this.fT[k * 2] = tx; this.fT[k * 2 + 1] = tz;
+      const x = -WS / 2 + (i / (M - 1)) * WS, z = -WS / 2 + (j / (M - 1)) * WS;
+      const h = heightAt(world, x, z) + edgeDrop(x, z); pos.setY(k, h);
+      for (let q = 0; q < 4; q++) {
+        const a = cw[(cj * N + ci) * 4 + q], b = cw[(cj * N + ci + 1) * 4 + q], c = cw[((cj + 1) * N + ci) * 4 + q], d = cw[((cj + 1) * N + ci + 1) * 4 + q];
+        splat[k * 4 + q] = lerp(lerp(a, b, tx), lerp(c, d, tx), tz);
+      }
+      const alt = h / MAX_H; const sn = THREE.MathUtils.smoothstep(alt, 0.58, 0.8);
+      snowA[k] = Math.max(sn, world.cellBiome[cj * N + ci] === CB.snow ? 0.9 : 0);
+      if (h < 0.35) { splat[k * 4 + 3] += 1.2; }    // wet beach band and sea bed
+    }
+    fine.setAttribute('aSplat', new THREE.BufferAttribute(splat, 4)); fine.setAttribute('aSnow', new THREE.BufferAttribute(snowA, 1));
+    fine.computeVertexNormals();
+    this.geo = fine;
     this.base = new Float32Array(N * N * 3);
     this.colors = new Float32Array(N * N * 3);
-    const c = new THREE.Color();
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const k = j * N + i;
-      c.set(PALETTE[world.cellBiome[k]]);
-      const h = world.heights[k];
-      const jitter = (Math.sin(i * 12.9898 + j * 78.233) * 43758.5453) % 1;
-      const v = 1 + jitter * 0.07 + (h > 0 ? Math.min(0.12, h / MAX_H * 0.15) : 0);
-      this.base[k * 3] = c.r * v; this.base[k * 3 + 1] = c.g * v; this.base[k * 3 + 2] = c.b * v;
-    }
-    this.colors.set(this.base);
-    geo.setAttribute('color', new THREE.BufferAttribute(this.colors, 3));
-    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.96, metalness: 0, flatShading: false });
-    // Topographic contour lines: thin minor lines every 1 unit of height, stronger major lines every 4.
+    this.base.fill(1); this.colors.fill(1);
+    this.fineColors = new Float32Array(M * M * 3).fill(1);
+    fine.setAttribute('color', new THREE.BufferAttribute(this.fineColors, 3));
+    const tex = makeTerrainTextures(512);
+    const dummyBump = new THREE.DataTexture(new Uint8Array([128, 128, 128, 255]), 1, 1); dummyBump.needsUpdate = true;
+    const mat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.93, metalness: 0, bumpMap: dummyBump, bumpScale: 1 });
+    const U = this.uLens;
     mat.onBeforeCompile = (sh) => {
-      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nvarying float vElev;').replace('#include <begin_vertex>', '#include <begin_vertex>\nvElev = position.y;');
-      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vElev;')
-        .replace('#include <color_fragment>', `#include <color_fragment>
-          if (vElev > 0.15) {
+      sh.uniforms.uLens = U; sh.uniforms.tGrass = { value: tex.grass }; sh.uniforms.tForest = { value: tex.forest }; sh.uniforms.tRock = { value: tex.rock }; sh.uniforms.tSand = { value: tex.sand }; sh.uniforms.tSnow = { value: tex.snow };
+      sh.vertexShader = sh.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aSplat; attribute float aSnow; varying vec4 vSplat; varying float vSnow; varying vec3 vWPos; varying vec3 vWN; varying float vElev;')
+        .replace('#include <begin_vertex>', '#include <begin_vertex>\nvSplat = aSplat; vSnow = aSnow; vWPos = position; vWN = normal; vElev = position.y;');
+      sh.fragmentShader = sh.fragmentShader.replace('#include <common>', `#include <common>
+        varying vec4 vSplat; varying float vSnow; varying vec3 vWPos; varying vec3 vWN; varying float vElev;
+        uniform float uLens; uniform sampler2D tGrass, tForest, tRock, tSand, tSnow;
+        vec4 s2(sampler2D t, vec2 uv){ return 0.6 * texture2D(t, uv) + 0.4 * texture2D(t, uv * 0.187 + vec2(0.37, 0.11)); }
+        vec4 tp(sampler2D t, vec3 p, vec3 n, float s){ vec3 b = pow(abs(n), vec3(4.0)); b /= (b.x + b.y + b.z); return texture2D(t, p.zy * s) * b.x + texture2D(t, p.xz * s) * b.y + texture2D(t, p.xy * s) * b.z; }
+        float gDetail = 0.5;`)
+        .replace('#include <color_fragment>', `
+          vec3 N0 = normalize(vWN); float slope = 1.0 - clamp(N0.y, 0.0, 1.0);
+          float wsn = vSnow * (1.0 - smoothstep(0.42, 0.7, slope));
+          float wr = clamp(vSplat.z + smoothstep(0.26, 0.5, slope), 0.0, 1.0) * (1.0 - wsn);
+          float wg = vSplat.x * (1.0 - wr) * (1.0 - wsn), wf = vSplat.y * (1.0 - wr) * (1.0 - wsn), ws = vSplat.w * (1.0 - wr) * (1.0 - wsn);
+          float tot = max(wg + wf + wr + ws + wsn, 1e-3);
+          vec4 texC = (s2(tGrass, vWPos.xz * 0.33) * wg + s2(tForest, vWPos.xz * 0.3) * wf + tp(tRock, vWPos, N0, 0.16) * wr + s2(tSand, vWPos.xz * 0.28) * ws + s2(tSnow, vWPos.xz * 0.25) * wsn) / tot;
+          gDetail = texC.a;
+          float shade = dot(texC.rgb, vec3(0.299, 0.587, 0.114));
+          vec3 realC = texC.rgb * vColor.rgb;
+          vec3 lensC = vColor.rgb * (0.45 + 1.3 * shade);
+          diffuseColor.rgb *= mix(realC, lensC, uLens);
+          if (vElev > 0.15 && uLens < 0.5) {
             float w = max(fwidth(vElev), 1e-4);
-            float minor = 1.0 - clamp(abs(fract(vElev - 0.5) - 0.5) / (w * 1.1), 0.0, 1.0);
-            float major = 1.0 - clamp(abs(fract(vElev / 4.0 - 0.5) - 0.5) * 4.0 / (w * 1.6), 0.0, 1.0);
-            float k = clamp(minor * 0.05 + major * 0.11, 0.0, 0.16) * clamp(w * 40.0, 0.0, 1.0);
-            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.86, 0.88, 0.84), k);
-          }`);
+            float major = 1.0 - clamp(abs(fract(vElev / 3.0 - 0.5) - 0.5) * 3.0 / (w * 1.4), 0.0, 1.0);
+            diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.9, 0.9, 0.85), clamp(major * 0.06, 0.0, 0.08) * clamp(w * 30.0, 0.0, 1.0));
+          }`)
+        .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+          normal = perturbNormalArb(-vViewPosition, normal, vec2(dFdx(gDetail), dFdy(gDetail)) * 0.55, faceDirection);`);
     };
-    this.mesh = new THREE.Mesh(geo, mat);
+    this.mesh = new THREE.Mesh(fine, mat);
     this.mesh.receiveShadow = true;
-
-    const wg = new THREE.PlaneGeometry(WS * 3, WS * 3);
-    wg.rotateX(-Math.PI / 2);
-    this.water = new THREE.Mesh(wg, new THREE.MeshStandardMaterial({ color: '#1f5470', transparent: true, opacity: 0.82, roughness: 0.08, metalness: 0.0, envMapIntensity: 1.4 }));
-    this.water.position.y = -0.05;
+    this.waterFx = new Water(world);
+    this.water = this.waterFx.mesh;
 
     // precompute smooth interpolation of region values: inverse-square blend of the 3 nearest region centroids
     this.vReg = new Int16Array(N * N * 4).fill(-1);
@@ -159,32 +197,37 @@ export class Terrain {
   }
 
   updateColors(s: SimState, nationColors: THREE.Color[]) {
-    const out = this.colors, base = this.base, c = this.tmp;
+    const out = this.colors, c = this.tmp;
     const vals = s.regions.map((r) => (this.lens === 'political' ? 0 : this.regionValue(s, r, this.lens)));
-    const polAlpha = 0.035;
-    const slate = new THREE.Color('#7a8494');
+    this.uLens.value = this.lens === 'political' ? 0 : 1;
+    const norm = new THREE.Color();
     for (let k = 0; k < N * N; k++) {
-      const o = k * 3;
-      const own = this.vOwn[k];
-      if (own < 0) { out[o] = base[o]; out[o + 1] = base[o + 1]; out[o + 2] = base[o + 2]; continue; }
-      let r = base[o], g = base[o + 1], b = base[o + 2];
+      const o = k * 3, own = this.vOwn[k];
+      if (own < 0) { out[o] = out[o + 1] = out[o + 2] = this.lens === 'political' ? 1 : 0.35; continue; }
+      let r = 1, g = 1, b = 1;
       if (this.lens === 'political') {
         const nation = s.regions[own].nation;
-        const nc = this.tmp.copy(nationColors[nation]).lerp(slate, 0.4);
-        const a = nation === this.selectedNation ? 0.07 : polAlpha;
-        r = r + (nc.r - r) * a; g = g + (nc.g - g) * a; b = b + (nc.b - b) * a;
-        const bd = this.border[k];
-        if (bd > 0) { const m = 1 - 0.75 * bd; r *= m; g *= m; b *= m; }
+        norm.copy(nationColors[nation]); const mx = Math.max(norm.r, norm.g, norm.b, 1e-3); norm.multiplyScalar(1 / mx);
+        const a = nation === this.selectedNation ? 0.28 : 0.13;
+        r = 1 + (norm.r - 1) * a; g = 1 + (norm.g - 1) * a; b = 1 + (norm.b - 1) * a;
+        const bd = this.border[k]; if (bd > 0) { const m = 1 - 0.55 * bd; r *= m; g *= m; b *= m; }
       } else {
         let v = 0;
         for (let q = 0; q < 4; q++) { const rr = this.vReg[k * 4 + q]; if (rr >= 0) v += vals[rr] * this.vW[k * 4 + q]; }
-        RAMPS[this.lens](v, c);
-        const shade = 0.55 + 0.45 * (base[o] + base[o + 1] + base[o + 2]) / 2.0;
-        r = r * 0.22 + c.r * 0.78 * Math.min(1.15, shade); g = g * 0.22 + c.g * 0.78 * Math.min(1.15, shade); b = b * 0.22 + c.b * 0.78 * Math.min(1.15, shade);
-        const bd = this.border[k];
-        if (bd > 0) { const m = 1 - 0.5 * bd; r *= m; g *= m; b *= m; }
+        RAMPS[this.lens](v, c); r = c.r; g = c.g; b = c.b;
+        const bd = this.border[k]; if (bd > 0) { const m = 1 - 0.5 * bd; r *= m; g *= m; b *= m; }
       }
       out[o] = r; out[o + 1] = g; out[o + 2] = b;
+    }
+    // upsample coarse colours onto the fine render mesh
+    const M = this.M, fc = this.fineColors;
+    for (let k = 0; k < M * M; k++) {
+      const ci = this.fI0[k * 2], cj = this.fI0[k * 2 + 1], tx = this.fT[k * 2], tz = this.fT[k * 2 + 1];
+      const i00 = (cj * N + ci) * 3, i10 = i00 + 3, i01 = ((cj + 1) * N + ci) * 3, i11 = i01 + 3, o = k * 3;
+      for (let q = 0; q < 3; q++) {
+        const a = out[i00 + q], b = out[i10 + q], cc = out[i01 + q], d = out[i11 + q];
+        fc[o + q] = (a + (b - a) * tx) * (1 - tz) + (cc + (d - cc) * tx) * tz;
+      }
     }
     (this.geo.attributes.color as THREE.BufferAttribute).needsUpdate = true;
   }

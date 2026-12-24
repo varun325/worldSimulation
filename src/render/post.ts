@@ -111,7 +111,7 @@ export class PostFX {
     this.composer.setPixelRatio(pr); this.composer.setSize(w, h);
     this.composer.addPass(new RenderPass(scene, camera));
     this.ao = new AOPass(camera, w * pr, h * pr); this.composer.addPass(this.ao);
-    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.18, 0.5, 2.5); this.composer.addPass(this.bloom);
+    this.bloom = new UnrealBloomPass(new THREE.Vector2(w, h), 0.3, 0.55, 6.0); this.composer.addPass(this.bloom);
     this.composer.addPass(new OutputPass());
   }
   setSize(w: number, h: number) { const pr = this.renderer.getPixelRatio(); this.composer.setSize(w, h); this.ao.setSize(w * pr, h * pr); }

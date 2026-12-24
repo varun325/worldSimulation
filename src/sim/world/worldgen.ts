@@ -27,12 +27,15 @@ const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / 
 export function worldToVertex(x: number, z: number) {
   return { i: clamp(Math.round(x + WS / 2), 0, N - 1), j: clamp(Math.round(z + WS / 2), 0, N - 1) };
 }
+const cr = (p0: number, p1: number, p2: number, p3: number, t: number) =>
+  0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t * t + (-p0 + 3 * p1 - 3 * p2 + p3) * t * t * t);
+/** Smooth (Catmull-Rom bicubic) terrain height at a world position; renderer-only consumers rely on it matching the mesh. */
 export function heightAt(w: World, x: number, z: number) {
   const fx = clamp(x + WS / 2, 0, N - 1.001), fz = clamp(z + WS / 2, 0, N - 1.001);
   const i = Math.floor(fx), j = Math.floor(fz), tx = fx - i, tz = fz - j;
-  const h = w.heights;
-  const a = h[j * N + i], b = h[j * N + i + 1], c = h[(j + 1) * N + i], d = h[(j + 1) * N + i + 1];
-  return (a * (1 - tx) + b * tx) * (1 - tz) + (c * (1 - tx) + d * tx) * tz;
+  const h = w.heights, col = (v: number) => (v < 0 ? 0 : v > N - 1 ? N - 1 : v);
+  const row = (jj: number) => { const o = col(jj) * N; return cr(h[o + col(i - 1)], h[o + i], h[o + col(i + 1)], h[o + col(i + 2)], tx); };
+  return cr(row(j - 1), row(j), row(j + 1), row(j + 2), tz);
 }
 export function regionAtWorld(w: World, x: number, z: number): number {
   const { i, j } = worldToVertex(x, z);
