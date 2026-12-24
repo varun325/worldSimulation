@@ -2,6 +2,33 @@ import * as THREE from 'three';
 import { heightAt, N, WS, type World } from '../sim/world/worldgen';
 import type { SimState } from '../sim/types';
 import { mulberry32 } from '../sim/rng';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
+
+const paint = (g: THREE.BufferGeometry, col: string) => { g = g.index ? g.toNonIndexed() : g; g.deleteAttribute('uv'); const c = new THREE.Color(col), n = g.attributes.position.count, a = new Float32Array(n * 3); for (let i = 0; i < n; i++) { a[i * 3] = c.r; a[i * 3 + 1] = c.g; a[i * 3 + 2] = c.b; } g.setAttribute('color', new THREE.BufferAttribute(a, 3)); return g; };
+const bx = (w: number, h: number, d: number, x: number, y: number, z: number, col: string) => { const g = new THREE.BoxGeometry(w, h, d); g.translate(x, y, z); return paint(g, col); };
+
+/** Container ship: pointed-bow hull, stacked boxes on deck, aft bridge and funnel. Bow towards +z. */
+function shipGeometry() {
+  const s = new THREE.Shape(); const L = 1.7, W = 0.27;
+  s.moveTo(-W, -L / 2); s.lineTo(W, -L / 2); s.lineTo(W, L * 0.18); s.quadraticCurveTo(W * 0.9, L * 0.4, 0, L / 2); s.quadraticCurveTo(-W * 0.9, L * 0.4, -W, L * 0.18); s.lineTo(-W, -L / 2);
+  const hull = new THREE.ExtrudeGeometry(s, { depth: 0.2, bevelEnabled: false }); hull.rotateX(-Math.PI / 2); hull.translate(0, 0.03, 0);
+  const parts = [paint(hull, '#ffffff'), bx(0.5, 0.025, 1.55, 0, 0.235, -0.02, '#4a3a2e')];
+  const cols = ['#b5483a', '#3f6f9a', '#c9a23c', '#4e8b57', '#9aa0a6'];
+  for (let i = 0; i < 5; i++) for (let j = 0; j < 2; j++) parts.push(bx(0.2, 0.11 + ((i + j) % 2) * 0.05, 0.2, -0.12 + j * 0.24, 0.3 + ((i + j) % 2) * 0.025, -0.45 + i * 0.26, cols[(i * 2 + j) % 5]));
+  parts.push(bx(0.4, 0.2, 0.2, 0, 0.35, -0.7, '#f2f2f0'), bx(0.36, 0.04, 0.18, 0, 0.47, -0.7, '#2c3a48'), bx(0.07, 0.14, 0.07, 0, 0.55, -0.74, '#b5483a'));
+  return mergeGeometries(parts)!;
+}
+/** Airliner: tube fuselage with nose cone, swept wings, tail fin and engines. Nose towards +z. */
+function planeGeometry() {
+  const fus = new THREE.CylinderGeometry(0.06, 0.06, 0.9, 10); fus.rotateX(Math.PI / 2);
+  const nose = new THREE.ConeGeometry(0.06, 0.22, 10); nose.rotateX(Math.PI / 2); nose.translate(0, 0, 0.56);
+  const tail = new THREE.ConeGeometry(0.06, 0.3, 10); tail.rotateX(-Math.PI / 2); tail.translate(0, 0.02, -0.6);
+  const wing = (sgn: number) => { const sh = new THREE.Shape(); sh.moveTo(0, 0.18); sh.lineTo(sgn * 0.55, -0.12); sh.lineTo(sgn * 0.55, -0.2); sh.lineTo(0, -0.12); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.012, bevelEnabled: false }); g.rotateX(Math.PI / 2); return paint(g, '#e6e8ea'); };
+  const stab = (sgn: number) => { const sh = new THREE.Shape(); sh.moveTo(0, 0.08); sh.lineTo(sgn * 0.22, -0.06); sh.lineTo(sgn * 0.22, -0.1); sh.lineTo(0, -0.04); const g = new THREE.ExtrudeGeometry(sh, { depth: 0.01, bevelEnabled: false }); g.rotateX(Math.PI / 2); g.translate(0, 0.02, -0.5); return paint(g, '#e6e8ea'); };
+  const fin = new THREE.BoxGeometry(0.014, 0.2, 0.22); fin.translate(0, 0.14, -0.52);
+  const eng = (x: number) => { const g = new THREE.CylinderGeometry(0.04, 0.04, 0.2, 8); g.rotateX(Math.PI / 2); g.translate(x, -0.05, 0.05); return paint(g, '#8e949b'); };
+  return mergeGeometries([paint(fus, '#f4f5f6'), paint(nose, '#d8dadd'), paint(tail, '#f4f5f6'), wing(1), wing(-1), stab(1), stab(-1), paint(fin, '#b5483a'), eng(0.2), eng(-0.2)])!;
+}
 
 const dummy = new THREE.Object3D();
 const MAX_SHIPS_PER = 36, MAX_PLANES_PER = 7;
@@ -124,9 +151,8 @@ export class TradeLayer {
       if (best) addRoute(a, a, best[1], best[2], true);
     }
     // ships
-    const hull = new THREE.BoxGeometry(0.55, 0.32, 1.7); hull.translate(0, 0.2, 0);
-    this.ships = new THREE.InstancedMesh(hull, new THREE.MeshStandardMaterial({ roughness: 0.6 }), Math.max(1, this.routes.length * MAX_SHIPS_PER));
-    this.ships.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.ships.frustumCulled = false;
+    this.ships = new THREE.InstancedMesh(shipGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.55, metalness: 0.2 }), Math.max(1, this.routes.length * MAX_SHIPS_PER));
+    this.ships.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.ships.frustumCulled = false; this.ships.castShadow = true;
     this.routes.forEach((r, ri) => {
       this.shipRoutes[ri] = [];
       for (let k = 0; k < MAX_SHIPS_PER; k++) {
@@ -135,13 +161,12 @@ export class TradeLayer {
       }
     });
     // planes
-    const pg = new THREE.ConeGeometry(0.28, 1.1, 4); pg.rotateX(Math.PI / 2);
-    this.planes = new THREE.InstancedMesh(pg, new THREE.MeshBasicMaterial({ color: '#ffffff' }), Math.max(1, this.arcs.length * MAX_PLANES_PER));
+    this.planes = new THREE.InstancedMesh(planeGeometry(), new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.35, metalness: 0.5 }), Math.max(1, this.arcs.length * MAX_PLANES_PER));
     this.planes.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.planes.frustumCulled = false;
     this.arcs.forEach((arc, ai) => {
       for (let k = 0; k < MAX_PLANES_PER; k++) {
         this.planeState.push({ arc: ai, t: rnd(), speed: 0.05 + rnd() * 0.04, dir: k % 2 ? 1 : -1, slot: k });
-        this.planes.setColorAt(ai * MAX_PLANES_PER + k, new THREE.Color('#F2D777'));
+        this.planes.setColorAt(ai * MAX_PLANES_PER + k, new THREE.Color('#ffffff'));
       }
     });
     this.group.add(this.ships, this.planes);
