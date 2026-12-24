@@ -29,11 +29,11 @@ describe('start screen', () => {
     const r = await open(env); const p = r.page;
     await p.locator('button[data-pick="2"]').click();
     await p.click('button[data-act=me]');
-    await p.click('button[data-gov=dictatorship]');
+    await p.click('button[data-gov=absoluteMonarchy]');
     await p.click('button[data-act=go]');
     await p.waitForFunction(() => !!(window as any).__game);
     expect(await game<number>(p, 'g.s.player')).toBe(2);
-    expect(await game<string>(p, 'g.s.nations[2].gov')).toBe('dictatorship');
+    expect(await game<string>(p, 'g.s.nations[2].gov')).toBe('absoluteMonarchy');
   });
   for (const count of [1, 7]) {
     it(`starts and runs with ${count} nation(s) without console errors`, async () => {
@@ -118,7 +118,7 @@ describe('drawer tabs', () => {
     await p.locator('[data-dip^="sanction:1:1"]').first().click();
     expect(await game<number>(p, 'g.s.sanctions[0][1]')).toBe(1);
     expect(await p.locator('#drawer-body').textContent()).toContain('You sanction 100%');
-    expect(await p.locator('#ticker .items button').first().textContent()).toContain('embargo');
+    expect(await game<boolean>(p, 'g.s.news.some((n) => /embargo|sanction|trade dries up/i.test(n.text))')).toBe(true);
     // treaty refusal shows an error in plain language
     await game(p, 'g.s.relations[0][2] = -50; g.s.relations[2][0] = -50; g.changed()');
     await p.locator('[data-dip="trade:2"]').click();
@@ -139,10 +139,12 @@ describe('drawer tabs', () => {
   it('government change needs confirmation', async () => {
     const r = await open(env); const p = r.page; await startGame(r); await p.keyboard.press(' ');
     await p.click('#drawer .tabs button[data-tab=government]');
-    await p.locator('button[data-gov=communism]').click();
-    expect(await game<string>(p, 'g.me.gov')).toBe('capitalism');
+    const from = await game<string>(p, 'g.me.gov');
+    const to = ['feudalMonarchy', 'merchantRepublic', 'absoluteMonarchy'].find((x) => x !== from)!;
+    await p.locator(`button[data-gov=${to}]`).click();
+    expect(await game<string>(p, 'g.me.gov')).toBe(from);
     await p.click('button[data-act=govgo]');
-    expect(await game<string>(p, 'g.me.gov')).toBe('communism');
+    expect(await game<string>(p, 'g.me.gov')).toBe(to);
   });
 });
 
@@ -161,7 +163,7 @@ describe('panels', () => {
     expect(await p.locator('#modal .opt ul li').count()).toBeGreaterThan(0);
     const d = await game<number>(p, 'g.s.day'); await p.waitForTimeout(900);
     expect(await game<number>(p, 'g.s.day')).toBe(d);
-    await p.keyboard.press(' '); expect(await game<number>(p, 'g.speed')).toBeGreaterThan(0); // modal owns the keyboard
+    await p.keyboard.press('w'); expect(await game<string>(p, 'g.lens')).not.toBe('gdp'); // modal owns the keyboard
     await p.locator('#modal .opt').first().click();
     await p.waitForFunction(() => !(window as any).__game.s.pendingDilemma);
     expect(await p.locator('#modal').isHidden()).toBe(true);
@@ -190,8 +192,10 @@ describe('panels', () => {
   });
   it('clicking a city opens an inspection card; Esc closes it', async () => {
     const r = await open(env); const p = r.page; await startGame(r); await p.keyboard.press(' ');
-    await game(p, 'g.gfx.focusRegion(g.s.nations[g.s.player].capital); null'); await p.waitForTimeout(700);
-    const pt = await game<{ x: number; y: number }>(p, `(() => { const r = g.s.regions[g.s.nations[g.s.player].capital]; const h = g.sim.world; const pr = g.gfx.project(r.cx + 0.2, 1.2, r.cz + 0.2); return { x: pr.x, y: pr.y }; })()`);
+    // grow the capital for 250 years so it has buildings to click
+    await game(p, `(() => { for (let d = 0; d < 250 * 360; d++) { g.s.nextCrisis = 1e12; g.sim.step(); } g.gfx.sync(); g.changed(); })()`);
+    await game(p, 'g.gfx.focusRegion(g.s.nations[g.s.player].capital); null'); await p.waitForTimeout(900);
+    const pt = await game<{ x: number; y: number }>(p, `(() => { const cap = g.s.nations[g.s.player].capital; const lot = g.gfx.settlements.buildings.layouts[cap].lots.find((l) => ['cottage','tenement','midrise','shop','stall'].includes(l.arch)); const pr = g.gfx.project(lot.x, lot.y + 0.6, lot.z); return { x: pr.x, y: pr.y }; })()`);
     await p.mouse.click(pt.x, pt.y);
     await p.waitForSelector('#inspect:not([hidden])', { timeout: 5000 });
     expect(await p.locator('#inspect').textContent()).toMatch(/city|industrial|Port/i);

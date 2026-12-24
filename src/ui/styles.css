@@ -37,6 +37,7 @@ button, select, input[type=text], input[type=number] {
   font: 500 12px/16px var(--sans); color: var(--ink); background: var(--bg1);
   border: 1px solid var(--line2); min-height: 44px; min-width: 44px; padding: 0 12px; cursor: pointer;
 }
+input, textarea { font-family: var(--sans); }
 button { letter-spacing: 0.08em; text-transform: uppercase; display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
 button:hover:not(:disabled), select:hover, input[type=text]:hover, input[type=number]:hover { border-color: var(--ink); }
 select:disabled, input:disabled { color: var(--ink3); border-style: dashed; cursor: not-allowed; }
@@ -188,7 +189,7 @@ table.t td:last-child { text-align: right; }
 #start .rrow button.rm { border: 0; border-left: 1px solid var(--line); background: transparent; }
 #start .dossier { border: 1px solid var(--line2); background: var(--bg1); padding: 24px; display: grid; gap: 16px; position: relative; }
 #start .dossier.sel { border-color: var(--brass); }
-#start .file { font: 500 11px/16px var(--mono); letter-spacing: 0.12em; color: var(--ink3); text-transform: uppercase; }
+#start .file { font: 500 11px/16px var(--mono); font-variant-numeric: tabular-nums; letter-spacing: 0.12em; color: var(--ink3); text-transform: uppercase; }
 #start .dossier h1 { font: 700 24px/32px var(--sans); letter-spacing: 0.02em; }
 #start .field { display: grid; gap: 4px; }
 #start .seg { display: grid; grid-template-columns: repeat(2, 1fr); }

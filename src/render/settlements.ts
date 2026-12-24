@@ -31,7 +31,9 @@ export class Settlements {
   trees: THREE.InstancedMesh;
   military: THREE.InstancedMesh;
   capitals: THREE.Group = new THREE.Group();
-  pickables: Pickable[];
+  private portPick: Pickable[] = [];
+  /** Port markers plus every building archetype mesh (created lazily as eras unlock them). */
+  get pickables(): Pickable[] { return [...this.portPick, ...this.buildings.pickables.filter((p) => p.mesh.count > 0)]; }
   private tpos: { x: number; z: number; y: number; rnd: number; thr: number; d: number }[][] = [];
   private portRegions: number[] = [];
   /** world positions of chimney tops per region, for smog emitters */
@@ -93,7 +95,7 @@ export class Settlements {
       this.capitals.add(g);
     }
     this.group.add(this.roads.group, this.buildings.group, this.ports, this.trees, this.military, this.capitals);
-    this.pickables = [{ mesh: this.ports, kind: 'port', region: (i) => this.portRegions[i] }];
+    this.portPick = [{ mesh: this.ports, kind: 'port', region: (i) => this.portRegions[i] }];
     this.trees.instanceColor!.needsUpdate = true;
     if (this.ports.instanceColor) this.ports.instanceColor.needsUpdate = true; this.military.instanceColor!.needsUpdate = true;
     this.ports.instanceMatrix.needsUpdate = true;
