@@ -60,6 +60,10 @@ export class Simulation {
     }
   }
 
+  /** Pure JSON of the whole simulation (RNG, history buffers, news included). No browser APIs. */
+  serialize(): string { return JSON.stringify(this.s); }
+  static deserialize(json: string): Simulation { return new Simulation(JSON.parse(json) as SimState); }
+
   on(fn: Listener) { this.listeners.push(fn); return () => { this.listeners = this.listeners.filter((l) => l !== fn); }; }
   private emit = (e: SimEvent) => { for (const l of this.listeners) l(e); };
   get ctx(): Ctx { return { s: this.s, world: this.world, emit: this.emit, quiet: this.quiet }; }

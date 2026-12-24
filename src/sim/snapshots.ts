@@ -3,8 +3,8 @@ import type { GovType, SimState } from './types';
 
 export interface Snapshot { id: number; label: string; day: number; json: string }
 
-export function serialize(sim: Simulation): string { return JSON.stringify(sim.s); }
-export function deserialize(json: string): Simulation { const sim = new Simulation(JSON.parse(json) as SimState); return sim; }
+export function serialize(sim: Simulation): string { return sim.serialize(); }
+export function deserialize(json: string): Simulation { return Simulation.deserialize(json); }
 export function cloneSim(sim: Simulation, quiet = true): Simulation { const c = deserialize(serialize(sim)); c.quiet = quiet; return c; }
 
 export interface WhatIfResult {
