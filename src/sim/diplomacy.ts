@@ -4,7 +4,9 @@ import { news, newsOnce, type Ctx } from './events';
 import { totalTrade } from './economy';
 import type { GovType, SimState } from './types';
 
-const AFFINITY: Record<GovType, Record<GovType, number>> = {
+type Bloc = 'capitalism' | 'socialDemocracy' | 'communism' | 'dictatorship';
+const BLOC: Record<GovType, Bloc> = { capitalism: 'capitalism', socialDemocracy: 'socialDemocracy', communism: 'communism', dictatorship: 'dictatorship', merchantRepublic: 'capitalism', feudalMonarchy: 'dictatorship', absoluteMonarchy: 'dictatorship' };
+const AFFINITY: Record<Bloc, Record<Bloc, number>> = {
   capitalism: { capitalism: 8, socialDemocracy: 5, communism: -10, dictatorship: -4 },
   socialDemocracy: { capitalism: 5, socialDemocracy: 9, communism: -6, dictatorship: -10 },
   communism: { capitalism: -10, socialDemocracy: -6, communism: 7, dictatorship: 2 },
@@ -111,7 +113,7 @@ export function stepDiplomacy(c: Ctx) {
   for (let a = 0; a < n; a++) for (let b = a + 1; b < n; b++) {
     const A = s.nations[a], B = s.nations[b];
     let rel = s.relations[a][b];
-    const base = AFFINITY[A.gov][B.gov] * 3;
+    const base = AFFINITY[BLOC[A.gov]][BLOC[B.gov]] * 3;
     rel += (base - rel) * 0.02;
     rel += (s.tradeFlow[a][b] / Math.max(1, Math.sqrt(A.gdp * B.gdp))) * 6;
     if (s.tradePacts[a][b]) rel += 0.6;

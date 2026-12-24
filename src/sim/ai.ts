@@ -1,7 +1,8 @@
 import { chance, clamp, pick, rand } from './rng';
 import { GOVS, clampPolicies } from './governments';
 import { POLICY_KEYS } from './policies';
-import { TECHS, techDef } from './tech';
+import { techDef } from './tech';
+import { nationEra } from './eras';
 import type { Ctx } from './events';
 import type { PolicyKey } from './types';
 
@@ -31,11 +32,6 @@ export function stepAI(c: Ctx) {
     for (const k of POLICY_KEYS) p[k] += (def[k] - p[k]) * 0.04;
     if (chance(s, 0.35)) bump(pick(s, POLICY_KEYS), (rand(s) - 0.5) * 8);
     n.policies = clampPolicies(n.gov, p);
-    // research
-    if (!n.research && n.treasury > 0.1 * gdp) {
-      const left = TECHS.filter((t) => !n.techs.includes(t.id));
-      if (left.length && chance(s, 0.3)) startResearch(c, n.id, pick(s, left).id);
-    }
   }
 }
 
@@ -43,6 +39,7 @@ export function startResearch(c: Ctx, nationId: number, tech: string): boolean {
   const n = c.s.nations[nationId];
   const t = techDef(tech);
   if (!t || n.techs.includes(tech) || n.research) return false;
+  if (t.era > nationEra(c.s, n) || (t.prereq && !n.techs.includes(t.prereq))) return false;
   const cost = t.costPct * n.gdp;
   if (n.treasury < cost * 0.5) return false;
   n.treasury -= cost;

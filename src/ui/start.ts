@@ -1,5 +1,6 @@
 import { DEFAULT_NATIONS, NAME_POOL, PALETTE, type NationSpec } from '../sim/Simulation';
-import { GOV_LIST, GOVS } from '../sim/governments';
+import { EARLY_GOVS, GOVS } from '../sim/governments';
+import { policyText } from '../sim/eras';
 import { POLICY_META } from '../sim/policies';
 import { generateWorld, MAX_NATIONS, N } from '../sim/world/worldgen';
 import type { GovType, PolicyKey } from '../sim/types';
@@ -35,17 +36,17 @@ export function mountStart(onStart: (c: StartConfig) => void, opts: { onBack?: (
           <h1 class="trunc">${esc(cur.name || 'Unnamed')}</h1>
           <div class="field"><label class="eyebrow" for="nm">Name</label><input type="text" id="nm" value="${esc(cur.name)}" maxlength="24"></div>
           <div class="field"><span class="eyebrow">Colour</span><div class="colors" role="group" aria-label="Colour">${PALETTE.map((c) => `<button data-color="${c}" aria-pressed="${c === cur.color}" aria-label="Colour ${c}"><span class="swatch" style="background:${c}"></span></button>`).join('')}</div></div>
-          <div class="field"><span class="eyebrow">Government</span><div class="seg" role="group" aria-label="Government">${GOV_LIST.map((x) => `<button data-gov="${x.id}" aria-pressed="${x.id === cur.gov}">${x.label}</button>`).join('')}</div></div>
+          <div class="field"><span class="eyebrow">Government</span><div class="seg" role="group" aria-label="Government">${EARLY_GOVS.map((g) => GOVS[g]).map((x) => `<button data-gov="${x.id}" aria-pressed="${x.id === cur.gov}">${x.label}</button>`).join('')}</div></div>
           <div class="field"><span class="eyebrow">Role</span><button data-act="me" aria-pressed="${sel === player}">${sel === player ? 'You command this nation' : 'Command this nation'}</button></div>
           <details><summary class="eyebrow" style="min-height:44px;display:flex;align-items:center;cursor:pointer">Starting policies (${Object.keys(cur.policies).length} overridden)</summary>
             <div class="pols">${POLICY_META.map((m) => { const [lo, hi] = gov.limits[m.key]; const v = cur.policies[m.key] ?? gov.defaults[m.key];
-              return `<div class="gridrow"><span class="eyebrow">${m.label}</span><input type="range" min="${lo}" max="${hi}" value="${v}" data-pol="${m.key}" aria-label="${m.label}"><span class="num">${v}</span></div>`; }).join('')}
+              return `<div class="gridrow"><span class="eyebrow">${policyText(1, m.key).label}</span><input type="range" min="${lo}" max="${hi}" value="${v}" data-pol="${m.key}" aria-label="${policyText(1, m.key).label}"><span class="num">${v}</span></div>`; }).join('')}
               <button data-act="polreset">Reset policies</button></div></details></section>
         <section class="dossier col" aria-label="Government dossier"><div class="file">Government dossier</div><h1>${gov.label}</h1><p class="copy">${gov.blurb}</p>
           <table class="t"><tr><th>Elections</th><td>${gov.democracy ? 'Every 4 years' : 'None'}</td></tr><tr><th>Influence W / M / E</th><td class="num">${gov.weights.map((x) => (x * 100).toFixed(0)).join(' / ')}</td></tr>
             <tr><th>Productivity</th><td class="num">×${gov.outputMult.toFixed(2)}</td></tr><tr><th>Innovation</th><td class="num">×${gov.innovation.toFixed(2)}</td></tr>
             <tr><th>Admin cost</th><td class="num">${(gov.admin * 100).toFixed(1)}% GDP</td></tr><tr><th>Corruption leak</th><td class="num">${(gov.corruption * 100).toFixed(1)}% GDP</td></tr>
-            ${POLICY_META.map((m) => `<tr><th>${m.label}</th><td class="num">${gov.limits[m.key][0]}–${gov.limits[m.key][1]}</td></tr>`).join('')}</table>
+            ${POLICY_META.map((m) => `<tr><th>${policyText(1, m.key).label}</th><td class="num">${gov.limits[m.key][0]}–${gov.limits[m.key][1]}</td></tr>`).join('')}</table>
           <p class="copy"><b>Stability.</b> ${gov.stabilityNote}</p></section>
       </div>
       <footer><div>${error ? `<div class="error" role="alert">${esc(error)}</div>` : `<span class="copy">You will govern <b>${esc(rows[player].name || 'Unnamed')}</b> among ${rows.length} nation${rows.length > 1 ? 's' : ''}.</span>`}</div>
@@ -103,7 +104,7 @@ export function mountStart(onStart: (c: StartConfig) => void, opts: { onBack?: (
       const a = b.dataset.act;
       if (a === 'add' && rows.length < MAX_NATIONS) {
         const used = new Set(rows.map((r) => r.color)), usedN = new Set(rows.map((r) => r.name));
-        rows.push({ name: NAME_POOL.find((n) => !usedN.has(n)) ?? `Nation ${rows.length + 1}`, color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[rows.length % PALETTE.length], gov: GOV_LIST[rows.length % 4].id, policies: {} });
+        rows.push({ name: NAME_POOL.find((n) => !usedN.has(n)) ?? `Nation ${rows.length + 1}`, color: PALETTE.find((c) => !used.has(c)) ?? PALETTE[rows.length % PALETTE.length], gov: EARLY_GOVS[rows.length % 3], policies: {} });
         sel = rows.length - 1; render();
       } else if (a === 'rand') { seed = 1 + Math.floor(Math.random() * 999999999); render(); }
       else if (a === 'me') { player = sel; render(); }

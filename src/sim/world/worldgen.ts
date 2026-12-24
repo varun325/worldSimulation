@@ -52,14 +52,16 @@ const worldCache = new Map<string, GeneratedWorld>();
 /** Hard cap: every nation needs a few land regions to be viable on the 10x10 region grid. */
 export const MAX_NATIONS = 12;
 
+const cloneRegion = (r: Region): Region => ({ ...r, pop: [...r.pop] as any, services: { ...r.services }, zones: [...r.zones] as any, buildings: { ...r.buildings } });
+
 export function generateWorld(seed: number, nationCount = 4): GeneratedWorld {
   nationCount = Math.max(1, Math.min(MAX_NATIONS, Math.floor(nationCount)));
   const key = `${seed}:${nationCount}`;
   const cached = worldCache.get(key);
-  if (cached) return { world: cached.world, regions: cached.regions.map((r) => ({ ...r, pop: [...r.pop] as any })), adj: cached.adj.map((a) => [...a]) };
+  if (cached) return { world: cached.world, regions: cached.regions.map(cloneRegion), adj: cached.adj.map((a) => [...a]) };
   const g = build(seed, nationCount);
   worldCache.set(key, g);
-  return { world: g.world, regions: g.regions.map((r) => ({ ...r, pop: [...r.pop] as any })), adj: g.adj.map((a) => [...a]) };
+  return { world: g.world, regions: g.regions.map(cloneRegion), adj: g.adj.map((a) => [...a]) };
 }
 
 function build(seed: number, nationCount: number): GeneratedWorld {
@@ -338,6 +340,8 @@ function build(seed: number, nationCount: number): GeneratedWorld {
       id, gx, gy, nation: remap.get(res.nat[id])!, name, biome, fertility, minerals, coast, port: hasPort, seismic, weather,
       cx, cz, px: hasPort ? (pk % N) - WS / 2 : cx, pz: hasPort ? ((pk / N) | 0) - WS / 2 : cz,
       pop: [0, 0, 0], industry: 0, build: 0, pollution: 0, unrest: 0, output: 0, unemployment: 0.08, strike: 0, quake: 0,
+      settled: false, imr: 0.3, capacity: 1500, roadTier: 1, density: 0, tier: 1, landValue: 30, education: 0,
+      services: { health: 0, edu: 0, parks: 0, transit: 0, power: 0 }, zones: [1, 0, 0, 0], form: 'grid', buildings: {}, urbanVersion: 0, river: s.riv > 4,
     });
   }
   const regionVerts = verts.map((v) => Int32Array.from(v));

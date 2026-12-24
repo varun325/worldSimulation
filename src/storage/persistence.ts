@@ -2,7 +2,7 @@
  * Local-first persistence. Browser-only: imported by main.ts and the UI, never by src/sim.
  * IndexedDB holds full sessions and branch timelines; localStorage holds tiny preferences.
  */
-export const SCHEMA_VERSION = 1;
+export const SCHEMA_VERSION = 2;   // 2: persons-scale populations, urban state, 1450 calendar
 const DB_NAME = 'worldsim', DB_VERSION = 1;
 const PREFS_KEY = 'ws.prefs';
 export const MAX_SLOTS = 20;

@@ -1,14 +1,15 @@
 import { chance, clamp, pick, rand } from '../rng';
 import { regionPop, envStrict, modSum } from '../economy';
+import { POP_UNIT as U } from '../eras';
 import { news, type Ctx } from '../events';
 
 const industryCap = (r: { minerals: number; pop: [number, number, number]; build: number; biome: string }) =>
-  3 + r.minerals * 6 + Math.min(3, (r.pop[0] + r.pop[1]) * 0.5) + r.build * 0.15;
+  (3 + r.minerals * 6 + Math.min(3, (r.pop[0] + r.pop[1]) / U * 0.5) + r.build * 0.15) * Math.min(1, Math.max(0.02, (r.pop[0] + r.pop[1] + r.pop[2]) / 6000));
 
 /** Attractiveness for a firm HQ'd in `home` to operate in region `rid`. */
 function score(c: Ctx, rid: number, home: number) {
   const s = c.s, r = s.regions[rid], n = s.nations[r.nation], p = n.policies;
-  let sc = (r.pop[0] + r.pop[1]) / 3 + r.minerals * 1.2 + (r.coast ? 0.4 : 0) + r.build * 0.08
+  let sc = (r.pop[0] + r.pop[1]) / U / 3 + r.minerals * 1.2 + (r.coast ? 0.4 : 0) + r.build * 0.08
     - (p.corpTax / 100) * 3.2 + (p.subsidies / 100) * 2 - envStrict(n) * 1.1 * (1 + r.industry * 0.04)
     + (n.stability / 100) * 1.1 - r.unrest * 1.2 - (r.industry / industryCap(r)) * 1.5
     + modSum(n, (m) => (m.outputMult ? m.outputMult - 1 : undefined), 0) * 2;
@@ -25,9 +26,11 @@ export function stepCorporations(c: Ctx) {
   const s = c.s;
   for (const n of s.nations) {
     const attempts = n.scramble > 0 ? 7 : 4;
-    const homeRegs = s.regions.filter((r) => r.nation === n.id);
+    const homeRegs = s.regions.filter((r) => r.nation === n.id && r.settled);
+    if (!homeRegs.length) continue;
     for (let a = 0; a < attempts; a++) {
-      const cands = [pick(s, s.regions), pick(s, s.regions), pick(s, homeRegs), pick(s, homeRegs)];
+      const live = s.regions.filter((r) => r.settled);
+      const cands = [pick(s, live), pick(s, live), pick(s, homeRegs), pick(s, homeRegs)];
       let best = cands[0], bs = -1e9;
       for (const r of cands) { const sc = score(c, r.id, n.id); if (sc > bs) { bs = sc; best = r; } }
       if (best.nation === n.id) {
@@ -56,7 +59,7 @@ export function stepCorporations(c: Ctx) {
     }
     // decay: unstable or heavily taxed economies lose capacity
     for (const r of homeRegs) {
-      if (n.stability < 30 || n.policies.corpTax > 70) r.industry = Math.max(0.3, r.industry - 0.03);
+      if (n.stability < 30 || n.policies.corpTax > 70) r.industry = Math.max(0, r.industry - 0.03);
       r.industry = Math.min(r.industry, industryCap(r) * 1.2);
     }
     // lobbying: elites unhappy -> push to relax enforcement

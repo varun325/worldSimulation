@@ -1,11 +1,12 @@
 import type { Simulation } from '../sim/Simulation';
 import { dateString } from '../sim/types';
+import { ERA_NUMERAL, nationEra } from '../sim/eras';
 import { saveSession, newSessionId, StorageError, type SessionMeta } from './persistence';
 
 export const AUTOSAVE_DAYS = 30;
 
-export function metaOf(sim: Simulation, era = 'I'): SessionMeta {
-  const s = sim.s, n = s.nations[s.player];
+export function metaOf(sim: Simulation): SessionMeta {
+  const s = sim.s, n = s.nations[s.player], era = ERA_NUMERAL[nationEra(s, n)];
   return { nationName: n.name, era, population: n.pop, gdp: n.gdp, inGameDate: dateString(s.day), inGameDay: s.day, savedAt: Date.now(), seed: s.seed, nationCount: s.nations.length, government: n.gov, label: `${n.name} · seed ${s.seed}` };
 }
 

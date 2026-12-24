@@ -4,7 +4,7 @@ import { cloneSim, serialize, runWhatIf } from '../src/sim/snapshots';
 import { previewPolicy } from '../src/sim/forecast';
 import { GOVS } from '../src/sim/governments';
 
-const run = (sim: Simulation, days: number) => { sim.s.nextCrisis = 1e9; for (let i = 0; i < days; i++) sim.step(); };
+import { run, modernSim, mature, MODERN } from './helpers';
 
 describe('simulation', () => {
   it('generates 4 nations with land regions', () => {
@@ -24,16 +24,16 @@ describe('simulation', () => {
     expect(serialize(a)).toBe(serialize(b));
   });
   it('economies stay sane over 10 years for every government', () => {
-    const sim = new Simulation({ seed: 11 }); run(sim, 3600);
+    const sim = modernSim({ seed: 11 }); run(sim, 3600);
     for (const n of sim.s.nations) {
       console.log(n.name, n.gov, 'gdp', n.gdp.toFixed(0), 'pop', n.pop.toFixed(1), 'appr', n.approvalTotal.toFixed(0), 'stab', n.stability.toFixed(0), 'treas', n.treasury.toFixed(0), 'infl', n.inflation.toFixed(1), 'unemp', (n.unemployment * 100).toFixed(1), 'poll', n.pollution.toFixed(2));
       expect(Number.isFinite(n.gdp)).toBe(true);
       expect(n.gdp).toBeGreaterThan(50);
-      expect(n.pop).toBeGreaterThan(5);
+      expect(n.pop).toBeGreaterThan(5000);
     }
   });
   it('sanctions cut trade flow toward zero', () => {
-    const sim = new Simulation({ seed: 5 }); run(sim, 60);
+    const sim = modernSim({ seed: 5 }); run(sim, 60);
     const before = sim.s.tradeFlow[0][1];
     sim.dispatch({ type: 'sanction', from: 0, to: 1, level: 1 });
     run(sim, 360);
@@ -41,7 +41,7 @@ describe('simulation', () => {
     expect(sim.s.tradeFlow[0][1]).toBeLessThan(before * 0.05);
   });
   it('corporate tax cut: Elite approval up, Working approval down', () => {
-    const base = new Simulation({ seed: 9, playerGov: 'capitalism' }); run(base, 30);
+    const base = modernSim({ seed: 9, playerGov: 'capitalism' }); run(base, 30);
     const alt = cloneSim(base); base.s.nextCrisis = 1e9;
     alt.dispatch({ type: 'setPolicies', nation: 0, policies: { corpTax: 8 } });
     run(base, 240); run(alt, 240);
@@ -70,7 +70,7 @@ describe('simulation', () => {
     expect(p.censorship).toBe(GOVS.socialDemocracy.limits.censorship[1]);
   });
   it('what-if runs diverge by ideology', () => {
-    const sim = new Simulation({ seed: 4, playerGov: 'capitalism' }); run(sim, 100);
+    const sim = modernSim({ seed: 4, playerGov: 'capitalism' }); run(sim, 100);
     const r = runWhatIf(serialize(sim), 0, 'communism', 3);
     expect(r.alt.gdp).not.toBe(r.base.gdp);
   });
@@ -90,7 +90,7 @@ describe('configurable nations', () => {
   for (const count of [1, 2, 3, 7, 12]) {
     it(`supports ${count} nation(s) end to end`, () => {
       const specs = Array.from({ length: count }, (_, i) => ({ gov: govs[i % 4] }));
-      const sim = new Simulation({ seed: 20250101 + count, nations: specs });
+      const sim = mature(new Simulation({ seed: 20250101 + count, nations: specs }));
       expect(sim.s.nations.length).toBe(count);
       for (const n of sim.s.nations) expect(sim.s.regions.filter((r) => r.nation === n.id).length).toBeGreaterThanOrEqual(2);
       run(sim, 720);

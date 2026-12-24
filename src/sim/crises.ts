@@ -84,7 +84,7 @@ export function stepCrises(c: Ctx) {
   const build = (nation: number): Dilemma => {
     if (kind === 'pandemic') return pandemic(c, nation);
     if (kind === 'recession') return recession(c, nation);
-    const regs = s.regions.filter((r) => r.nation === nation);
+    const regs = s.regions.filter((r) => r.nation === nation && r.settled);
     if (kind === 'resource') return resource(c, nation, pick(s, regs.filter((r) => r.minerals > 0.3).concat(regs.slice(0, 1))).id);
     const risky = regs.slice().sort((a, b) => b.seismic + b.weather - (a.seismic + a.weather))[0];
     return disaster(c, nation, risky.id);
@@ -124,6 +124,7 @@ export function resolveDilemma(c: Ctx, option: number) {
 export function stepDisasters(c: Ctx) {
   const s = c.s;
   for (const r of s.regions) {
+    if (!r.settled) continue;
     if (!chance(s, (r.seismic * 0.00004 + r.weather * 0.00005) * (s.settings?.disasterFreq ?? 1))) continue;
     const quake = r.seismic > r.weather;
     const n = s.nations[r.nation];

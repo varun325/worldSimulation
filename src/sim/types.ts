@@ -1,9 +1,10 @@
 // Pure data types for the simulation. No DOM / three.js imports allowed in src/sim.
 
-export type GovType = 'capitalism' | 'communism' | 'dictatorship' | 'socialDemocracy';
+export type GovType = 'capitalism' | 'communism' | 'dictatorship' | 'socialDemocracy' | 'feudalMonarchy' | 'merchantRepublic' | 'absoluteMonarchy';
 export type PolicyKey =
   | 'corpTax' | 'incomeTax' | 'subsidies' | 'tariffs'
-  | 'envLaw' | 'censorship' | 'welfare' | 'military';
+  | 'envLaw' | 'censorship' | 'welfare' | 'military'
+  | 'familyPlanning' | 'childBenefits' | 'peasantTreatment' | 'publicHealth' | 'education' | 'infrastructure' | 'parks';
 export type Policies = Record<PolicyKey, number>; // every lever is 0..100
 export type Triple = [number, number, number]; // Working, Middle, Elite
 export const CLASS_NAMES = ['Working', 'Middle', 'Elite'] as const;
@@ -42,6 +43,21 @@ export interface Region {
   unemployment: number;
   strike: number;               // days left
   quake: number;                // days of disaster aftermath
+  // ---- demography & urban form (see eras.ts / demography.ts / urban.ts)
+  settled: boolean;             // false until colonised; unsettled regions hold no people
+  imr: number;                  // infant mortality rate 0..1 (display + model)
+  capacity: number;             // carrying capacity in persons (cached monthly)
+  roadTier: 1 | 2 | 3 | 4;
+  density: number;              // 0..1 of the road-tier capacity
+  tier: 1 | 2 | 3 | 4 | 5;      // building level / wealth
+  landValue: number;            // 0..100
+  education: number;            // 0..100
+  services: { health: number; edu: number; parks: number; transit: number; power: number }; // 0..1
+  zones: [number, number, number, number]; // residential, commercial, industrial, office shares
+  form: 'grid' | 'riverAligned' | 'hillVillas';
+  buildings: Record<string, number>;   // archetype id -> count (derived)
+  urbanVersion: number;         // bumps whenever buildings/roads change: renderer dirty flag
+  river: boolean;               // a river crosses the region
 }
 
 export interface Nation {
@@ -65,6 +81,9 @@ export interface Nation {
   scramble: number;       // days firms are scrambling for suppliers
   relocCount: Record<number, number>;
   lastNews: Record<string, number>;
+  researchIdle?: number;
+  era?: number;
+  reformed?: boolean;    // already passed through the Era III reform
 }
 
 export interface NewsItem {
@@ -117,10 +136,11 @@ export type SimEvent =
   | { type: 'news'; item: NewsItem }
   | { type: 'disaster'; region: number; kind: string }
   | { type: 'dilemma'; dilemma: Dilemma }
-  | { type: 'regime'; nation: number; gov: GovType };
+  | { type: 'regime'; nation: number; gov: GovType }
+  | { type: 'era'; nation: number; era: number };
 
 export const DAYS_PER_YEAR = 360;
-export const START_YEAR = 2025;
+export const START_YEAR = 1450;
 export function dateOf(day: number) {
   const year = START_YEAR + Math.floor(day / DAYS_PER_YEAR);
   const doy = day % DAYS_PER_YEAR;

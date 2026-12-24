@@ -1,7 +1,10 @@
 import { generateWorld, MAX_NATIONS, type World } from './world/worldgen';
 import { rand, clamp } from './rng';
-import { GOVS, clampPolicies } from './governments';
-import { TECHS, techDef } from './tech';
+import { GOVS, clampPolicies, govsForEra } from './governments';
+import { techDef, availableTechs } from './tech';
+import { POP_UNIT, nationEra } from './eras';
+import { stepUrban } from './urban';
+import { carryingCapacity, terrainScore } from './demography';
 import { makeMatrix, setSanction, stepDiplomacy, stepTrade, treaty } from './diplomacy';
 import { stepRegions, stepPolitics, nationRegions } from './economy';
 import { stepCitizens } from './agents/citizens';
@@ -17,10 +20,10 @@ import type { Command, GovType, Nation, Policies, SimEvent, SimState } from './t
 export interface NationSpec { name?: string; color?: string; gov: GovType; policies?: Partial<Policies> }
 
 export const DEFAULT_NATIONS: NationSpec[] = [
-  { name: 'Veridia', color: '#4cc9f0', gov: 'capitalism' },
-  { name: 'Nordhaven', color: '#80ed99', gov: 'socialDemocracy' },
-  { name: 'Krasnovia', color: '#ff5d5d', gov: 'communism' },
-  { name: 'Kharzan', color: '#ffca3a', gov: 'dictatorship' },
+  { name: 'Veridia', color: '#4cc9f0', gov: 'merchantRepublic' },
+  { name: 'Nordhaven', color: '#80ed99', gov: 'feudalMonarchy' },
+  { name: 'Krasnovia', color: '#ff5d5d', gov: 'absoluteMonarchy' },
+  { name: 'Kharzan', color: '#ffca3a', gov: 'feudalMonarchy' },
 ];
 export const NATION_DEFS = DEFAULT_NATIONS;
 export const PALETTE = ['#4cc9f0', '#80ed99', '#ff5d5d', '#ffca3a', '#c77dff', '#ff9f6b', '#2ec4b6', '#f48fb1', '#a3b18a', '#e5e5e5', '#8ecae6', '#e9c46a'];
@@ -99,21 +102,23 @@ export class Simulation {
       const v = Math.round((rand(s) - 0.4) * 50);
       s.relations[a][b] = s.relations[b][a] = v;
     }
-    // populate regions
-    for (const r of s.regions) {
-      const n = s.nations[r.nation];
-      const total = (0.8 + r.fertility * 2.2 + (r.coast ? 0.5 : 0) + rand(s) * 0.5) * (r.biome === 'desert' ? 0.7 : 1);
-      const gov = GOVS[n.gov];
-      const shareE = n.gov === 'dictatorship' ? 0.06 : n.gov === 'communism' ? 0.025 : n.gov === 'capitalism' ? 0.045 : 0.03;
-      const shareM = n.gov === 'socialDemocracy' ? 0.36 : n.gov === 'capitalism' ? 0.28 : 0.2;
-      r.pop = [total * (1 - shareE - shareM), total * shareM, total * shareE];
-      r.industry = 0.8 + r.minerals * 3 + rand(s) * 1.2;
-      r.build = clamp(Math.sqrt(total) * 1.6 * 0.9 + r.industry * 0.1, 0.5, 10);
-      void gov;
-    }
+    // populate: every nation begins as ~100 peasants in one to three seed regions; the rest of the land is unsettled
+    for (const r of s.regions) { r.settled = false; r.pop = [0, 0, 0]; r.industry = 0; r.build = 0; }
     for (const n of s.nations) {
       const regs = s.regions.filter((r) => r.nation === n.id);
-      n.capital = regs.slice().sort((a, b) => b.pop[0] + b.pop[1] - a.pop[0] - a.pop[1])[0].id;
+      const score = (r: typeof regs[number]) => terrainScore(r) + (r.coast ? 0.1 : 0) + rand(s) * 0.05;
+      const cap = regs.slice().sort((x, y) => score(y) - score(x))[0];
+      n.capital = cap.id;
+      const nb = s.adj[cap.id].map((i) => s.regions[i]).filter((o) => o.nation === n.id).sort((x, y) => terrainScore(y) - terrainScore(x)).slice(0, 2);
+      const seeds = [cap, ...nb];
+      const split = [[1], [0.7, 0.3], [0.6, 0.25, 0.15]][seeds.length - 1];
+      const gov = GOVS[n.gov];
+      const shareE = clamp(gov.weights[2] * 0.1, 0.02, 0.07), shareM = 0.05 + gov.weights[1] * 0.2;
+      seeds.forEach((r, i) => {
+        const tot = 100 * split[i];
+        r.pop = [tot * (1 - shareE - shareM), tot * shareM, tot * shareE];
+        r.settled = true; r.industry = 0.02; r.build = 0.4; r.capacity = carryingCapacity(r, n);
+      });
     }
     // warm up: one economy pass to set baselines, then fund the treasury
     const c = this.ctxFor(s);
@@ -124,6 +129,7 @@ export class Simulation {
     stepTrade(c);
     for (let i = 0; i < 60; i++) stepTrade(c);
     for (const n of s.nations) { n.approval = [...GOVS[n.gov].weights].map(() => 55) as any; }
+    stepUrban(c);
     for (const n of s.nations) this.sample(n);
     s.news = []; s.newsId = 0;
     return s;
@@ -148,6 +154,7 @@ export class Simulation {
     stepCitizens(c);
     if (s.day % 5 === 0) stepCorporations(c);
     if (s.day % 15 === 0) stepFactions(c);
+    if (s.day % 30 === 15) stepUrban(c);
     if (s.day % 30 === 0) { stepDiplomacy(c); stepAI(c); for (const n of s.nations) this.sample(n); }
     stepDisasters(c);
     stepResearch(c);
@@ -166,7 +173,7 @@ export class Simulation {
       }
       case 'switchGov': {
         const n = s.nations[cmd.nation];
-        if (n.gov === cmd.gov || s.day - n.lastGovChange < 720) return false;
+        if (n.gov === cmd.gov || s.day - n.lastGovChange < 720 || !govsForEra(nationEra(s, n)).some((g) => g.id === cmd.gov)) return false;
         changeGov(c, cmd.nation, cmd.gov, `leadership reforms the state`);
         return true;
       }
@@ -180,15 +187,31 @@ export class Simulation {
   regionsOf(nation: number) { return nationRegions(this.s, nation); }
 }
 
+/** Daily research effort: more people and schools mean faster discovery. */
+export function researchRate(s: SimState, n: Nation) {
+  const univ = s.regions.reduce((k, r) => (r.nation === n.id ? k + (r.buildings.university ?? 0) : k), 0);
+  const base = Math.sqrt(n.pop / 200) * (1 + n.policies.education / 100 * 0.8) * (1 + Math.min(0.5, univ * 0.18)) * GOVS[n.gov].innovation ** 0.5;
+  return clamp(base, 0.3, 14) * (n.techs.includes('printing') ? 1.15 : 1) * (n.policies.subsidies > 50 ? 1.2 : 1);
+}
+
 function stepResearch(c: Ctx) {
-  for (const n of c.s.nations) {
-    if (!n.research) continue;
-    n.research.left -= 1 + (n.policies.subsidies > 50 ? 0.2 : 0);
-    if (n.research.left <= 0) {
-      const t = techDef(n.research.id);
-      n.techs.push(t.id); n.research = null;
-      news(c, `${n.name} completes ${t.label}`, 'good', { nation: n.id });
+  const s = c.s;
+  for (const n of s.nations) {
+    if (n.research) {
+      n.researchIdle = 0;
+      n.research.left -= researchRate(s, n);
+      if (n.research.left <= 0) {
+        const t = techDef(n.research.id);
+        n.techs.push(t.id); n.research = null;
+        news(c, `${n.name} completes ${t.label}`, 'good', { nation: n.id });
+      }
+    } else if (s.day % 30 === 0) {
+      // scholars pick the next discovery on their own; the player has 90 days to choose first
+      n.researchIdle = (n.researchIdle ?? 0) + 30;
+      if (n.researchIdle > (n.isPlayer ? 90 : 0)) {
+        const next = availableTechs(n.techs, nationEra(s, n))[0];
+        if (next && startResearch(c, n.id, next.id) && n.isPlayer) news(c, `Court scholars begin work on ${next.label}`, 'info', { nation: n.id });
+      }
     }
   }
-  void TECHS;
 }

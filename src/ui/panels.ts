@@ -4,6 +4,7 @@ import { regionPop, totalTrade } from '../sim/economy';
 import { GOVS } from '../sim/governments';
 import { dateOf, MONTHS, type Dilemma, type Fx, type NewsItem, type PolicyKey } from '../sim/types';
 import { $, esc, fmtMoney, fmtPop, setHTML } from './util';
+import { ERA_NAMES, ERA_NUMERAL, regionEra } from '../sim/eras';
 import { icon } from './icons';
 import type { Tab } from './game';
 
@@ -88,7 +89,7 @@ export function mountInspect(g: Game) {
     } else {
       title = `${r.name} city`;
       status = r.unrest > 0.45 ? 'Strike risk' : r.quake > 0 ? 'Recovering' : 'Stable';
-      rows = [['Population', fmtPop(pop)], ['Output', `${fmtMoney(r.output)}/yr`], ['Development', `${r.build.toFixed(1)} / 10`], ['Unemployment', `${(r.unemployment * 100).toFixed(0)}%`], ['Status', status]];
+      rows = [['Population', fmtPop(pop)], ['Era', `${ERA_NUMERAL[regionEra(r)]} · ${ERA_NAMES[regionEra(r)]}`], ['Output', `${fmtMoney(r.output)}/yr`], ['Road tier', `${r.roadTier} of 4`], ['Wealth tier', `${r.tier} of 5`], ['Land value', r.landValue.toFixed(0)], ['Infant mortality', `${(r.imr * 100).toFixed(0)}%`], ['Capacity', fmtPop(r.capacity)], ['Unemployment', `${(r.unemployment * 100).toFixed(0)}%`], ['Status', status]];
     }
     return `<div class="row sp"><b class="trunc">${esc(title)}</b><button data-close aria-label="Close card">${icon('x', 16)}</button></div>
       <div class="row"><span class="swatch" style="background:${esc(n.color)}"></span><span class="eyebrow trunc">${esc(n.name)} · ${GOVS[n.gov].label}</span></div>

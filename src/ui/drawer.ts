@@ -1,5 +1,6 @@
 import type { Game, Tab } from './game';
-import { GOVS, GOV_LIST } from '../sim/governments';
+import { GOVS, govsForEra } from '../sim/governments';
+import { nationEra, policyText, ERA_NAMES, ERA_NUMERAL, regionPersons } from '../sim/eras';
 import { POLICY_META } from '../sim/policies';
 import { TECHS } from '../sim/tech';
 import { previewPolicy } from '../sim/forecast';
@@ -13,6 +14,7 @@ const TABS: { id: Tab; label: string }[] = [
   { id: 'policies', label: 'Policies' }, { id: 'government', label: 'Government' }, { id: 'agents', label: 'Agents' },
   { id: 'diplomacy', label: 'Diplomacy' }, { id: 'tech', label: 'Tech' }, { id: 'branches', label: 'Branches' },
 ];
+const sgnM = (v: number) => `${v >= 0 ? '▲ +' : '▼ −'}${fmtMoney(Math.abs(v))}`;
 const sgn = (v: number, d = 1) => `${v >= 0 ? '▲ +' : '▼ −'}${Math.abs(v).toFixed(d)}`;
 
 interface Saved { id: number; label: string; day: number; seed: number; json: string }
@@ -43,8 +45,8 @@ export function mountDrawer(g: Game) {
   const buildPolicies = () => {
     const n = g.me, gov = GOVS[n.gov];
     body.innerHTML = `<div class="sec"><h2 class="hd">Policy levers · ${esc(gov.label)}</h2><p class="copy">Drag a fader to queue a change. Nothing takes effect until you apply. Hatched zones are outside this government's limits.</p></div>
-      <div class="sec" id="faders">${POLICY_META.map((m) => {
-        const [lo, hi] = gov.limits[m.key];
+      <div class="sec" id="faders">${POLICY_META.map((m0) => {
+        const [lo, hi] = gov.limits[m0.key], m = { ...m0, ...policyText(nationEra(g.s, n), m0.key) };
         return `<div class="fader" data-k="${m.key}"><div class="top"><span class="lab">${m.label}</span><span class="badge brass" data-pend hidden>Pending</span><span class="vals"><span data-val></span></span></div>
           <div class="track"><div class="scale"></div><div class="rail"></div><div class="zone" style="left:0;width:${lo}%"></div><div class="zone" style="left:${hi}%;width:${100 - hi}%"></div><div class="applied" data-ap></div>
           <input type="range" min="0" max="100" step="1" aria-label="${m.label}" data-min="${lo}" data-max="${hi}"></div>
@@ -76,7 +78,7 @@ export function mountDrawer(g: Game) {
     const pv = g.preview, pending = Object.keys(g.pending).length;
     const fc = body.querySelector('#forecast') as HTMLElement;
     if (fc) setHTML(fc, pending ? (pv ? `<h2 class="hd">Projected after 45 days</h2><table class="t">
-        <tr><th>Treasury</th><td class="num">${sgn(pv.treasury, 0)} $B</td></tr><tr><th>GDP</th><td class="num">${sgn(pv.gdp, 0)} $B</td></tr>
+        <tr><th>Treasury</th><td class="num">${sgnM(pv.treasury)}</td></tr><tr><th>GDP</th><td class="num">${sgnM(pv.gdp)}</td></tr>
         <tr><th>Approval</th><td class="num">${sgn(pv.approval)} pts</td></tr><tr><th>Stability</th><td class="num">${sgn(pv.stability)} pts</td></tr>
         <tr><th>Corporate growth</th><td class="num">${sgn(pv.industry, 2)} units</td></tr><tr><th>Pollution</th><td class="num">${sgn(pv.pollution * 100)} pts</td></tr>
         <tr><th>Unrest</th><td class="num">${sgn(pv.unrest * 100)} pts</td></tr></table>` : `<div class="empty">Calculating projection…</div>`)
@@ -107,8 +109,8 @@ export function mountDrawer(g: Game) {
         <tr><th>Unrest</th><td class="num">${(n.unrest * 100).toFixed(0)}%${n.unrest > 0.45 ? ' <span class="badge">Strike risk</span>' : ''}</td></tr>
         <tr><th>Army loyalty</th><td class="num">${n.militaryLoyalty.toFixed(0)}%</td></tr><tr><th>Stability</th><td class="num">${n.stability.toFixed(0)}%</td></tr></table></div>
       <div class="sec"><h2 class="hd">Approval by class</h2>${n.approval.map((a, i) => `<div class="row sp"><span>${CLASS_NAMES[i]}</span><span class="num">${a.toFixed(0)}% ${a < 40 ? '<span class="badge">Low</span>' : ''}</span></div><div class="bar2"><i style="width:${a}%"></i></div>`).join('')}</div>
-      ${mine ? `<div class="sec"><h2 class="hd">Change government</h2><p class="copy">Switching resets policies to the new system's defaults, costs stability and slows output for months. Allowed once every two years.</p>
-        ${cool > 0 ? `<div class="empty">Locked for ${cool} more days.</div>` : `<div class="chips">${GOV_LIST.filter((x) => x.id !== n.gov).map((x) => `<button data-gov="${x.id}" ${confirmGov === x.id ? 'class="on"' : ''}>${confirmGov === x.id ? 'Confirm: ' : ''}${x.label}</button>`).join('')}</div>${confirmGov ? `<div class="row"><button class="primary" data-act="govgo">Confirm transition</button><button data-act="govno">Cancel</button></div>` : ''}`}</div>`
+      ${mine ? `<div class="sec"><h2 class="hd">Change government</h2><p class="copy">${nationEra(s, n) < 3 ? 'The old orders hold until the Industrial Revolution; then the modern systems of rule become available.' : 'The modern systems of rule are open to you.'} Switching resets policies to the new system's defaults, costs stability and slows output for months. Allowed once every two years.</p>
+        ${cool > 0 ? `<div class="empty">Locked for ${cool} more days.</div>` : `<div class="chips">${govsForEra(nationEra(s, n)).filter((x) => x.id !== n.gov).map((x) => `<button data-gov="${x.id}" ${confirmGov === x.id ? 'class="on"' : ''}>${confirmGov === x.id ? 'Confirm: ' : ''}${x.label}</button>`).join('')}</div>${confirmGov ? `<div class="row"><button class="primary" data-act="govgo">Confirm transition</button><button data-act="govno">Cancel</button></div>` : ''}`}</div>`
       : `<div class="sec"><button data-sel="${s.player}">Return to my nation</button></div>`}`;
   };
 
@@ -157,14 +159,17 @@ export function mountDrawer(g: Game) {
       TECHS.map((t) => {
         const owned = n.techs.includes(t.id), active = n.research?.id === t.id;
         const cost = t.costPct * n.gdp;
-        const can = !owned && !n.research && n.treasury >= cost * 0.5;
+        const era = nationEra(g.s, n), locked = t.era > era ? `Needs Era ${ERA_NUMERAL[t.era]}` : t.prereq && !n.techs.includes(t.prereq) ? `Needs ${TECHS.find((x) => x.id === t.prereq)!.label}` : '';
+        const can = !owned && !n.research && !locked && n.treasury >= cost * 0.5;
         return `<div class="card"><div class="row sp"><b>${t.label}</b>${owned ? '<span class="badge brass">Unlocked</span>' : active ? `<span class="badge brass">${(100 - (n.research!.left / n.research!.total) * 100).toFixed(0)}%</span>` : ''}</div>
           <p class="copy">${t.desc}</p>${active ? `<div class="bar2"><i style="width:${100 - (n.research!.left / n.research!.total) * 100}%"></i></div>` : ''}
-          ${owned ? '' : `<div class="row sp"><span class="num">${fmtMoney(cost)} · ${t.days} d</span><button data-tech="${t.id}" ${can ? '' : 'disabled'}>${active ? 'Researching' : 'Research'}</button></div>`}</div>`;
+          ${owned ? '' : `<div class="row sp"><span class="num">${locked || fmtMoney(cost)}${t.cap ? ` · +${Math.round((t.cap - 1) * 100)}% land capacity` : ''}</span><button data-tech="${t.id}" ${can ? '' : 'disabled'}>${active ? 'Researching' : 'Research'}</button></div>`}</div>`;
       }).join('');
   };
 
   const branchesHtml = () => {
+    const open = govsForEra(nationEra(g.s, g.me));
+    if (!open.some((x) => x.id === whatIf.gov)) whatIf.gov = (open.find((x) => x.id !== g.me.gov) ?? open[0]).id;
     const s = g.s;
     const r = whatIf.result;
     const rows: [string, (m: any) => number, (x: number) => string][] = [['GDP', (m) => m.gdp, fmtMoney], ['Population', (m) => m.pop, fmtPop], ['Approval', (m) => m.approval, (x) => x.toFixed(1) + '%'], ['Stability', (m) => m.stability, (x) => x.toFixed(1) + '%'], ['Pollution', (m) => m.pollution * 100, (x) => x.toFixed(0) + '%'], ['Treasury', (m) => m.treasury, fmtMoney]];
@@ -173,7 +178,7 @@ export function mountDrawer(g: Game) {
         <button data-act="save">Save snapshot · ${dateString(s.day)}</button></div>
       <div class="sec">${saved.length ? saved.map((x) => `<div class="card"><div class="row sp"><b class="trunc">${esc(x.label)}</b><span class="eyebrow num">SEED ${x.seed}</span></div>
           <div class="row sp"><span class="num">${dateString(x.day)}</span><span class="chips"><button data-load="${x.id}">Load</button><button data-fork="${x.id}" ${whatIf.from === x.id ? 'class="on"' : ''}>What-if</button><button data-del="${x.id}" aria-label="Delete snapshot">Delete</button></span></div></div>`).join('') : '<div class="empty">No snapshots saved yet. Save one to start a branch.</div>'}</div>
-      ${whatIf.from !== undefined ? `<div class="sec"><h2 class="hd">What-if run</h2><div class="row"><label class="eyebrow" for="wi-gov">Government</label><select id="wi-gov">${GOV_LIST.map((x) => `<option value="${x.id}" ${x.id === whatIf.gov ? 'selected' : ''}>${x.label}</option>`).join('')}</select></div>
+      ${whatIf.from !== undefined ? `<div class="sec"><h2 class="hd">What-if run</h2><div class="row"><label class="eyebrow" for="wi-gov">Government</label><select id="wi-gov">${govsForEra(nationEra(g.s, g.me)).map((x) => `<option value="${x.id}" ${x.id === whatIf.gov ? 'selected' : ''}>${x.label}</option>`).join('')}</select></div>
         <div class="row"><label class="eyebrow" for="wi-years">Years</label><select id="wi-years">${[1, 3, 5, 10].map((y) => `<option ${y === whatIf.years ? 'selected' : ''}>${y}</option>`).join('')}</select></div>
         <button class="primary ${whatIf.running ? 'loading' : ''}" data-act="runwi" ${whatIf.running ? 'disabled' : ''}>${whatIf.running ? 'Running' : 'Run comparison'}</button></div>` : ''}
       ${r ? `<div class="sec"><h2 class="hd">Result · +${r.years} yr · ${GOVS[r.gov].label}</h2><table class="t"><tr><th>Metric</th><td class="eyebrow">Control</td><td class="eyebrow">Variant</td><td class="eyebrow">Δ</td></tr>
@@ -185,7 +190,7 @@ export function mountDrawer(g: Game) {
     root.classList.toggle('closed', !g.drawerOpen);
     root.querySelectorAll('.tabs button').forEach((b) => { const on = (b as HTMLElement).dataset.tab === g.tab; b.classList.toggle('on', on); b.setAttribute('aria-selected', String(on)); });
     if (g.tab === 'policies') {
-      const key = `p:${g.me.gov}:${g.s.player}`;
+      const key = `p:${g.me.gov}:${g.s.player}:${nationEra(g.s, g.me)}`;
       if (builtKey !== key) { buildPolicies(); builtKey = key; }
       updatePolicies();
       return;

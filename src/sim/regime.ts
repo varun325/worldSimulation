@@ -1,7 +1,10 @@
 import { chance, rand } from './rng';
 import { GOVS, clampPolicies } from './governments';
 import { news, type Ctx } from './events';
+import { nationEra } from './eras';
 import type { GovType } from './types';
+
+const EARLY = ['feudalMonarchy', 'merchantRepublic', 'absoluteMonarchy'];
 
 export function changeGov(c: Ctx, nationId: number, gov: GovType, why: string, soft = false) {
   const s = c.s, n = s.nations[nationId];
@@ -24,6 +27,17 @@ export function stepRegime(c: Ctx) {
   const s = c.s;
   for (const n of s.nations) {
     const g = GOVS[n.gov];
+    const era = nationEra(s, n);
+    // The Industrial Revolution ends the old orders: early governments reform or fall into one of the modern four.
+    if (era >= 3 && EARLY.includes(n.gov) && !n.reformed) {
+      n.reformed = true;
+      const to: GovType = n.gov === 'merchantRepublic' ? (n.approval[0] > 55 ? 'socialDemocracy' : 'capitalism')
+        : n.gov === 'feudalMonarchy' ? (n.unrest > 0.35 || n.approval[0] < 40 ? 'communism' : 'capitalism')
+        : n.militaryLoyalty > 55 ? 'dictatorship' : 'socialDemocracy';
+      changeGov(c, n.id, to, 'the Industrial Revolution ends the old order', true);
+      continue;
+    }
+    if (era >= 3) n.reformed = true;
     n.lowStabDays = n.stability < 24 ? n.lowStabDays + 1 : Math.max(0, n.lowStabDays - 2);
     n.lowLoyaltyDays = n.militaryLoyalty < 24 ? n.lowLoyaltyDays + 1 : Math.max(0, n.lowLoyaltyDays - 2);
 
@@ -31,7 +45,9 @@ export function stepRegime(c: Ctx) {
       if (s.day - n.lastElection >= 1440) {
         n.lastElection = s.day;
         const won = n.approvalTotal >= 45;
-        if (won) {
+        if (n.gov === 'merchantRepublic' && !won) {
+          changeGov(c, n.id, 'merchantRepublic', `a rival merchant house wins the council (${n.approvalTotal.toFixed(0)}% approval)`, true);
+        } else if (won) {
           news(c, `${n.name} holds elections: government re-elected with ${n.approvalTotal.toFixed(0)}% approval`, 'good', { nation: n.id });
           for (let i = 0; i < 3; i++) n.approval[i] = Math.min(100, n.approval[i] + 4);
         } else {
@@ -40,8 +56,19 @@ export function stepRegime(c: Ctx) {
         }
       }
       if (n.lowStabDays >= 60) {
-        const to: GovType = n.approval[2] > n.approval[0] ? 'dictatorship' : 'communism';
+        const to: GovType = n.gov === 'merchantRepublic' ? 'absoluteMonarchy' : n.approval[2] > n.approval[0] ? 'dictatorship' : 'communism';
         changeGov(c, n.id, to, `a populist movement seizes power amid chaos`);
+      }
+    } else if (n.gov === 'feudalMonarchy' || n.gov === 'absoluteMonarchy') {
+      if (n.lowLoyaltyDays >= 30 || n.lowStabDays >= 90) {
+        if (n.approvalTotal < 35 && n.unrest > 0.4) {
+          changeGov(c, n.id, 'merchantRepublic', n.gov === 'feudalMonarchy' ? 'a peasant and burgher uprising overthrows the lords' : 'revolt topples the crown');
+        } else {
+          const p = { ...n.policies }; p.military = Math.min(100, p.military + 12); p.censorship = Math.min(100, p.censorship + 6);
+          n.policies = clampPolicies(n.gov, p);
+          n.lowLoyaltyDays = 0; n.lowStabDays = 0; n.stability = 40; n.militaryLoyalty = 55;
+          news(c, `Palace coup in ${n.name}: a rival claimant seizes the throne`, 'crisis', { nation: n.id });
+        }
       }
     } else if (n.gov === 'dictatorship') {
       if (n.lowLoyaltyDays >= 30 || n.lowStabDays >= 90) {

@@ -20,7 +20,7 @@ import { loadPrefs, savePrefs, loadSession, clearActiveSession, StorageError, ty
 import type { StartController } from './ui/start';
 import { LENSES } from './render/terrain';
 
-const TICKS_PER_SEC = 3;
+const TICKS_PER_SEC = 6.5;   // 5x = 32 days/s: about 90 minutes for 1450 to a metropolis
 
 let startCtl: StartController | null = null;
 const makeSim = (cfg: StartConfig) => new Simulation({ seed: cfg.seed, nations: cfg.nations, player: cfg.player, disasterFrequency: cfg.disasterFrequency, growthSpeed: cfg.growthSpeed });
@@ -101,7 +101,7 @@ function begin(sim: Simulation, sessionId?: string, restored?: Prefs) {
     if (game.speed > 0 && !sim.s.pendingDilemma) {
       acc += dt * game.speed * TICKS_PER_SEC;
       let n = 0;
-      while (acc >= 1 && n < 24) { if (!sim.step()) { acc = 0; break; } acc -= 1; n++; }
+      while (acc >= 1 && n < 60) { if (!sim.step()) { acc = 0; break; } acc -= 1; n++; }
       if (n) { dirty = true; saver.tick(); }
     } else acc = 0;
     ui += dt;
